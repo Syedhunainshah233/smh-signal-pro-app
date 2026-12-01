@@ -1,0 +1,15 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+.kotlin/
+# never commit signing keys or service files
+*.jks
+*.keystore
+keystore.properties
+google-services.json
+*.log
+__pycache__/
