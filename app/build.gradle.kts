@@ -119,6 +119,7 @@ dependencies {
     implementation("com.google.android.gms:play-services-ads:24.4.0")
     implementation("com.google.android.ump:user-messaging-platform:3.2.0")
     implementation("com.google.ads.mediation:unity:4.15.0.0")
+    implementation("com.unity3d.ads:unity-ads:4.15.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

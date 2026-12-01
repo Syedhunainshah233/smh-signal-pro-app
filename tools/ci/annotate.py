@@ -1,35 +1,41 @@
-"""Turns build failures into GitHub error annotations so they are visible on the run page."""
+"""Turns build failures into GitHub error annotations (max 10 per step, so the most useful go first)."""
 import glob, re, xml.etree.ElementTree as ET
 
-seen = set()
-def err(msg):
-    msg = msg.strip().replace("\n", "%0A")[:900]
-    if msg and msg not in seen:
-        seen.add(msg)
-        print("::error::" + msg)
+items = []
+def add(msg):
+    msg = msg.strip()
+    if msg and msg not in items:
+        items.append(msg)
 
-for log in glob.glob("build-*.log"):
-    lines = open(log, errors="replace").read().splitlines()
-    for i, l in enumerate(lines):
-        if re.match(r"^e: ", l) or "FAILED" in l and "> Task" in l or l.startswith("* What went wrong") or "Lint found" in l \
-                or re.search(r"(error|Error):", l) and ("ERROR:" in l or ".kt:" in l or "AAPT" in l or "R8" in l or "Missing class" in l):
-            err(f"[{log}] " + "\n".join(lines[i:i + (4 if l.startswith("* What") else 1)]))
-        if "Missing class" in l or "Execution failed for task" in l:
-            err(f"[{log}] " + "\n".join(lines[i:i + 6]))
-
-for f in glob.glob("app/build/test-results/**/*.xml", recursive=True) + glob.glob("app/build/outputs/androidTest-results/**/*.xml", recursive=True):
+for f in sorted(glob.glob("app/build/test-results/**/*.xml", recursive=True) + glob.glob("app/build/outputs/androidTest-results/**/*.xml", recursive=True)):
     try:
         root = ET.parse(f).getroot()
     except ET.ParseError:
         continue
     for tc in root.iter("testcase"):
         for fail in list(tc.findall("failure")) + list(tc.findall("error")):
-            err(f"TEST {tc.get('classname')}.{tc.get('name')}: {(fail.get('message') or '')[:300]}\n{(fail.text or '')[:500]}")
+            body = (fail.text or "")
+            frames = [l.strip() for l in body.splitlines() if "com.smhsignalpro" in l][:4]
+            add(f"TEST {tc.get('classname')}.{tc.get('name')}: {(fail.get('message') or body.splitlines()[0] if body else '')[:700]} | " + " | ".join(frames))
+
+for log in sorted(glob.glob("build-*.log")):
+    lines = open(log, errors="replace").read().splitlines()
+    for i, l in enumerate(lines):
+        if l.startswith("e: ") or l.startswith("ERROR: R8") or re.search(r"\.kt:\d+:\d+ .*error", l, re.I) or "AAPT: error" in l:
+            add(f"[{log}] {l}")
+        elif l.startswith("* What went wrong"):
+            add(f"[{log}] " + " ".join(x.strip() for x in lines[i + 1:i + 4]))
 
 try:
     txt = open("app/build/reports/lint-results.txt", errors="replace").read()
-    for m in re.finditer(r"^(\S+:\d+: (?:Error|Warning): .*)$", txt, re.M):
-        err("LINT " + m.group(1))
+    for m in re.finditer(r"^(\S+:\d+: Error: .*)$", txt, re.M):
+        add("LINT " + m.group(1))
 except FileNotFoundError:
     pass
-print(f"{len(seen)} problem(s) reported")
+
+for m in items[:9]:
+    print("::error::" + m.replace("%", "%25").replace("\r", "").replace("\n", "%0A")[:1500])
+if len(items) > 9:
+    rest = " || ".join(x[:200] for x in items[9:40])
+    print("::error::+%d more: %s" % (len(items) - 9, rest.replace("%", "%25").replace("\n", " ")[:3000]))
+print(f"{len(items)} problem(s)")
