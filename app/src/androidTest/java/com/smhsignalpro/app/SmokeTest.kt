@@ -66,6 +66,7 @@ class SmokeTest {
         waitForHome()
         // Network on CI runners can be flaky; only exercise the coin screen if BTC loaded.
         val loaded = runCatching { rule.waitUntilAtLeastOneExists(hasTestTag("coin_BTCUSDT"), 60_000); true }.getOrDefault(false)
+        println("Coin screen test: " + if (loaded) "market loaded, BTC screen exercised" else "market did not load, skipped")
         if (!loaded) return
         rule.onNodeWithTag("coin_BTCUSDT").performClick()
         rule.waitUntilExactlyOneExists(hasTestTag("simulate"), 10_000)

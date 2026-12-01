@@ -39,3 +39,19 @@ if len(items) > 9:
     rest = " || ".join(x[:200] for x in items[9:40])
     print("::error::+%d more: %s" % (len(items) - 9, rest.replace("%", "%25").replace("\n", " ")[:3000]))
 print(f"{len(items)} problem(s)")
+
+# Summary notice: test counts and the mirror tests' own report lines.
+tot = fails = 0
+notes = []
+for f in sorted(glob.glob("app/build/test-results/**/*.xml", recursive=True) + glob.glob("app/build/outputs/androidTest-results/**/*.xml", recursive=True)):
+    try:
+        root = ET.parse(f).getroot()
+    except ET.ParseError:
+        continue
+    for tc in root.iter("testcase"):
+        tot += 1
+        fails += bool(tc.findall("failure") or tc.findall("error"))
+    for out in root.iter("system-out"):
+        notes += [l.strip() for l in (out.text or "").splitlines() if "MIRROR OK" in l or "coin screen" in l.lower()]
+if tot:
+    print("::notice::%d tests, %d failed. %s" % (tot, fails, " | ".join(dict.fromkeys(notes))))
