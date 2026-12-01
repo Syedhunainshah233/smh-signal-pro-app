@@ -71,7 +71,11 @@ class ParseTest {
 
     @Test
     fun blsRequestAndSymbols() {
-        assertEquals("""{"seriesid":["CUUR0000SA0","CUSR0000SA0"],"startyear":"2024","endyear":"2026"}""", Parse.blsRequest(LocalDate.of(2026, 12, 1)))
+        val req = org.json.JSONObject(Parse.blsRequest(LocalDate.of(2026, 12, 1)))
+        assertEquals(setOf("seriesid", "startyear", "endyear"), req.keySet())
+        assertEquals("""["CUUR0000SA0","CUSR0000SA0"]""", req.getJSONArray("seriesid").toString())
+        assertEquals("2024", req.getString("startyear"))
+        assertEquals("2026", req.getString("endyear"))
         assertEquals("%5B%22BTCUSDT%22%2C%22ETHUSDT%22%5D", Parse.symbolsParam(listOf("BTCUSDT", "ETHUSDT")))
     }
 }
