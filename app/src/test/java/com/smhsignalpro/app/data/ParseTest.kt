@@ -72,7 +72,7 @@ class ParseTest {
     @Test
     fun blsRequestAndSymbols() {
         val req = org.json.JSONObject(Parse.blsRequest(LocalDate.of(2026, 12, 1)))
-        assertEquals(setOf("seriesid", "startyear", "endyear"), req.keySet())
+        assertEquals(setOf("seriesid", "startyear", "endyear"), req.keys().asSequence().toSet())
         assertEquals("""["CUUR0000SA0","CUSR0000SA0"]""", req.getJSONArray("seriesid").toString())
         assertEquals("2024", req.getString("startyear"))
         assertEquals("2026", req.getString("endyear"))
