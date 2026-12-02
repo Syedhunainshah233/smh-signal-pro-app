@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import com.smhsignalpro.app.core.Words
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -52,7 +53,7 @@ object HistoryCsv {
         val sb = StringBuilder("time,coin,timeframe,call,accuracy,conviction,entry,target,stop,status,exit\n")
         for (h in list) {
             sb.append(fmt.format(Date(h.t))).append(',').append(h.symbol).append(',').append(h.iv).append(',')
-                .append(h.dir).append(',').append(h.acc).append(',').append(h.conv).append(',')
+                .append(Words.call(h.dir)).append(',').append(h.acc).append(',').append(h.conv).append(',')
                 .append(h.entry).append(',').append(h.tp).append(',').append(h.sl).append(',')
                 .append(h.status).append(',').append(h.exitP?.toString() ?: "").append('\n')
         }
@@ -112,7 +113,7 @@ fun TrackScreen(g: AppGraph) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(h.symbol.removeSuffix("USDT"), color = Smh.ink, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.width(8.dp))
-                            Text(h.dir, color = Smh.dir(h.dir), fontWeight = FontWeight.Bold)
+                            Text(Words.call(h.dir), color = Smh.dir(h.dir), fontWeight = FontWeight.Bold)
                             Spacer(Modifier.width(8.dp))
                             Text("${h.iv} · ${h.acc}%", color = Smh.mute, fontSize = 12.sp)
                         }

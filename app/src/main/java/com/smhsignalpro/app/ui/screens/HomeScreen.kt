@@ -42,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import com.smhsignalpro.app.core.Words
 import com.smhsignalpro.app.ui.components.SmhField
 import com.smhsignalpro.app.ui.components.Segmented
 import com.smhsignalpro.app.ui.components.Dimens
@@ -227,11 +228,20 @@ private fun CoinRow(v: CoinView, livePrice: Double?, modifier: Modifier, onClick
         Spacer(Modifier.width(8.dp))
         Column(horizontalAlignment = Alignment.End) {
             if (signal != null) {
-                Text(signal, color = Smh.dir(signal), fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.alpha(glow))
-                Text("${Fmt.fixed(v.rate ?: 0.0, 0)}% acc", color = Smh.mute, fontSize = 11.sp)
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.alpha(glow)) {
+                    Text(Words.call(signal), color = Smh.dir(signal), fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
+                    Spacer(Modifier.width(8.dp))
+                    Text("${Fmt.fixed(v.rate ?: 0.0, 0)}%", color = Smh.dir(signal), fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1)
+                }
+                Text("backtest win rate", color = Smh.mute, fontSize = 11.sp, maxLines = 1)
             } else {
-                Text("—", color = Smh.mute, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                Text(v.rate?.let { "${Fmt.fixed(it, 0)}% ${if (v.score >= 0) "↑" else "↓"}" } ?: "no data", color = Smh.dim, fontSize = 11.sp)
+                val lean = if (v.score >= 0) "UP" else "DOWN"
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(Words.lean(v.score), color = Smh.dir(lean).copy(alpha = .7f), fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1)
+                    Spacer(Modifier.width(6.dp))
+                    Text(v.rate?.let { "${Fmt.fixed(it, 0)}%" } ?: "–", color = Smh.dir(lean).copy(alpha = .7f), fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1)
+                }
+                Text("no signal yet", color = Smh.dim, fontSize = 11.sp, maxLines = 1)
             }
         }
     }

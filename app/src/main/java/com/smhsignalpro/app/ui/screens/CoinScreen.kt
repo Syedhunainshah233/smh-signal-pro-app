@@ -48,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import com.smhsignalpro.app.core.Words
 import com.smhsignalpro.app.ui.components.SmhOutlineButton
 import com.smhsignalpro.app.ui.components.SmhField
 import com.smhsignalpro.app.ui.components.SmhButton
@@ -255,12 +256,23 @@ private fun CallHeader(v: CoinView, price: Double) {
             )
         }
         Spacer(Modifier.width(Dimens.gap))
-        Text(d.dir ?: "No edge", color = Smh.dir(d.dir), fontSize = if (d.dir != null) 44.sp else 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.testTag("call"))
+        val cal = d.cal
+        val lean = d.dir ?: if (v.score >= 0) "UP" else "DOWN"
+        val col = if (d.dir != null) Smh.dir(d.dir) else Smh.dir(lean).copy(alpha = .6f)
+        Column(horizontalAlignment = Alignment.End) {
+            Text(Words.call(d.dir), color = if (d.dir != null) col else Smh.mute, fontSize = if (d.dir != null) 28.sp else 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.testTag("call"))
+            Text(
+                cal?.let { "${Fmt.fixed(it.wr, 0)}%" } ?: "${Fmt.fixed(if (v.score >= 0) v.upP else 100 - v.upP, 0)}%",
+                color = col, fontSize = 30.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+            )
+        }
     }
     val cal = d.cal
     Text(
-        if (cal != null) "${Fmt.fixed(cal.wr, 0)}% backtest · ${cal.n} trades · conviction ${d.conv}" else "${Fmt.fixed(v.upP, 0)}% model chance up",
-        color = Smh.mute, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+        if (cal != null) "Backtest win rate ${Fmt.fixed(cal.wr, 0)}% · ${cal.n} trades · conviction ${d.conv}" +
+            (if (d.dir == null) " · leaning ${Words.lean(v.score).lowercase()}" else "")
+        else "${Fmt.fixed(v.upP, 0)}% model chance of a bullish move",
+        color = Smh.mute, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
     )
 }
 
@@ -268,30 +280,32 @@ private fun CallHeader(v: CoinView, price: Double) {
 private fun ProActions(g: AppGraph, v: CoinView, s: Settings, onOpenPro: (String) -> Unit) {
     var msg by remember(v.symbol) { mutableStateOf<String?>(null) }
     val account by g.paper.account.collectAsStateWithLifecycle()
-    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gap), modifier = Modifier.fillMaxWidth()) {
-        SmhOutlineButton("Pro chart & draw", { onOpenPro(v.symbol) }, Modifier.weight(1f).testTag("openPro"))
-        val dir = v.decision.dir
-        if (dir != null) {
-            SmhOutlineButton(
-                "Paper trade $dir",
-                onClick = {
-                    val d = if (dir == "UP") 1 else -1
-                    val e = v.candles.last().c
-                    val a = v.ind.atr
-                    val sl = e - d * s.plan.sl * a
-                    val tp = e + d * s.plan.tp * a
-                    val eq = Paper.stats(account, mapOf(v.symbol to e)).equity
-                    val usd = Paper.sizeForRisk(eq, account.cash, s.riskPct, e, sl)
-                    msg = when (val r = g.paper.open(v.symbol, d, usd, e, sl, tp, "signal")) {
-                        is Paper.Result.Ok -> "Paper $dir opened: $${Fmt.fixed(usd, 0)} (risk ${Fmt.fixed(s.riskPct, 1)}%). See the Paper tab."
-                        is Paper.Result.Error -> r.message
-                    }
-                },
-                modifier = Modifier.weight(1f).testTag("paperSignal"), color = Smh.dir(dir),
-            )
+    fun trade(d: Int) {
+        val e = v.candles.last().c
+        val a = v.ind.atr
+        val sl = e - d * s.plan.sl * a
+        val tp = e + d * s.plan.tp * a
+        val eq = Paper.stats(account, mapOf(v.symbol to e)).equity
+        val usd = Paper.sizeForRisk(eq, account.cash, s.riskPct, e, sl)
+        val word = if (d > 0) "Bullish" else "Bearish"
+        msg = when (val r = g.paper.open(v.symbol, d, usd, e, sl, tp, if (v.decision.dir != null) "signal" else "manual")) {
+            is Paper.Result.Ok -> "Paper $word trade opened: $${Fmt.fixed(usd, 0)} (risk ${Fmt.fixed(s.riskPct, 1)}%). See the Paper tab."
+            is Paper.Result.Error -> r.message
         }
     }
-    msg?.let { Text(it, color = Smh.blue2, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
+    Column(Modifier.fillMaxWidth().background(Smh.panel, RoundedCornerShape(Dimens.radius)).border(1.dp, Smh.line, RoundedCornerShape(Dimens.radius)).padding(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Paper trading", color = Smh.ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            Text("Balance $${Fmt.fixed(account.cash, 2)}", color = Smh.mute, fontSize = 12.sp, maxLines = 1)
+        }
+        Text("Virtual money. TP/SL from the ${s.plan.title} plan, risking ${Fmt.fixed(s.riskPct, 1)}% per trade.", color = Smh.mute, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gap), modifier = Modifier.fillMaxWidth()) {
+            SmhButton("Bullish ▲", { trade(1) }, Modifier.weight(1f).testTag("paperBull"), color = Smh.up, content = Smh.bg)
+            SmhButton("Bearish ▼", { trade(-1) }, Modifier.weight(1f).testTag("paperBear"), color = Smh.down, content = Smh.bg)
+        }
+        msg?.let { Text(it, color = Smh.blue2, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
+        SmhOutlineButton("Pro chart, drawing tools & live trade", { onOpenPro(v.symbol) }, Modifier.fillMaxWidth().padding(top = Dimens.gap).testTag("openPro"))
+    }
 }
 
 @Composable
@@ -345,7 +359,7 @@ private fun Report(v: CoinView, risk: Pair<Risk, TradePlan>?, s: Settings, onCal
     SectionTitle("Summary")
     KeyValues(
         listOf(
-            Triple("Call", d.dir ?: "HOLD", Smh.dir(d.dir)),
+            Triple("Call", Words.call(d.dir), Smh.dir(d.dir)),
             Triple("Backtest win rate", d.cal?.let { "${Fmt.fixed(it.wr, 0)}% (${it.n})" } ?: "–", Smh.ink),
             Triple("Conviction", "${d.conv}/100", Smh.ink),
             Triple("Factors aligned", "${d.agree}/${d.nf}", Smh.ink),

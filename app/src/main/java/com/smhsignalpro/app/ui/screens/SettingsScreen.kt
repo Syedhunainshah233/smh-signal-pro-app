@@ -75,7 +75,7 @@ fun SettingsScreen(g: AppGraph) {
         SectionTitle("Engine")
         Toggle("Auto-scan", "Rescan the market on every timeframe tick", s.autoScan, "autoScan") { v -> g.scanner.update { it.copy(autoScan = v) } }
         Toggle("Live streams", "Whale trades, liquidations and on-chain BTC in real time", s.liveStreams, "liveStreams") { v -> g.scanner.update { it.copy(liveStreams = v) } }
-        Toggle("Signal alerts", "Notify me when a new UP or DOWN signal appears", s.alerts, "alerts") { v ->
+        Toggle("Signal alerts", "Notify me when a new bullish or bearish signal appears", s.alerts, "alerts") { v ->
             if (v && Build.VERSION.SDK_INT >= 33 && !Notifier.canNotify(ctx)) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
             else g.scanner.update { it.copy(alerts = v) }
         }

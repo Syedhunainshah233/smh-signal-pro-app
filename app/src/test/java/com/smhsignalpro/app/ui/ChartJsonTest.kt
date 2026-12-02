@@ -27,7 +27,7 @@ class ChartJsonTest {
         var a = (Paper.open(PaperAccount(), "BTCUSDT", 1, 100.0, 10.0, 9.0, 12.0, 5000, "m") as Paper.Result.Ok).account
         a = (Paper.open(a, "ETHUSDT", -1, 100.0, 10.0, null, null, 5000, "m") as Paper.Result.Ok).account
         val lines = ChartJson.lines(a, "BTCUSDT", Triple("UP", 13.0, 8.0))
-        assertEquals(listOf("LONG #1", "TP #1", "SL #1", "Signal UP TP", "Signal SL"), lines.map { it.title })
+        assertEquals(listOf("LONG #1", "TP #1", "SL #1", "Signal BULLISH TP", "Signal SL"), lines.map { it.title })
         assertEquals(true, lines.last().dashed)
         assertEquals(5, JSONArray(ChartJson.linesJson(lines)).length())
         a = Paper.close(a, 1, 12.0, 9000, "TP")

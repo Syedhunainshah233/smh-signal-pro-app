@@ -81,7 +81,7 @@ object Notifier {
         )
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setContentTitle("${h.symbol.removeSuffix("USDT")} ${h.dir}")
+            .setContentTitle("${h.symbol.removeSuffix("USDT")} ${com.smhsignalpro.app.core.Words.call(h.dir)}")
             .setContentText("Backtest ${h.acc}% · conviction ${h.conv} · ${h.iv}")
             .setContentIntent(open)
             .setAutoCancel(true)

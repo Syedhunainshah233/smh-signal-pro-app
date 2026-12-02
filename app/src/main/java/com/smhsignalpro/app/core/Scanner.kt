@@ -550,7 +550,7 @@ class Scanner(
                         if (d.dir != null) LogKind.SIG else LogKind.DIM,
                         "$sym [${reg.label}]: trend ${Fmt.sgn(f.f.getValue("trend"))} · mom ${Fmt.sgn(f.f.getValue("momentum"))} · vol ${Fmt.sgn(f.f.getValue("volflow"))} · deriv ${Fmt.sgn(f.f.getValue("deriv"))} → score ${Fmt.sgn(score)}, ${Fmt.fixed(upP, 0)}% up" +
                             (if (cal != null) ", backtest ${Fmt.fixed(cal.wr, 0)}% (${cal.n})" else "") +
-                            (if (d.dir != null) "  ✔ SIGNAL ${d.dir}" else if (d.why.isNotEmpty()) "  ✘ ${d.why}" else "  ✘ no clear edge"),
+                            (if (d.dir != null) "  ✔ SIGNAL ${Words.call(d.dir)}" else if (d.why.isNotEmpty()) "  ✘ ${d.why}" else "  ✘ no clear edge"),
                     )
                 }
             }
@@ -559,7 +559,7 @@ class Scanner(
         val sorted = views.sortedWith(compareByDescending<CoinView> { it.isSignal }.thenByDescending { it.rate ?: 0.0 })
         val now = signals.map { it.symbol }.toSet()
         for (v in signals) if (v.symbol !in prevSignals) {
-            if (!verbose) logs.add(LogKind.SIG, "New signal: ${v.symbol} ${v.decision.dir} (backtest ${Fmt.fixed(v.rate ?: 0.0, 0)}%, conviction ${v.decision.conv})")
+            if (!verbose) logs.add(LogKind.SIG, "New signal: ${v.symbol} ${Words.call(v.decision.dir)} (backtest ${Fmt.fixed(v.rate ?: 0.0, 0)}%, conviction ${v.decision.conv})")
             addHist(v)
         }
         for (sym in prevSignals) if (sym !in now) logs.add(LogKind.DIM, "$sym signal dropped, edge no longer qualifies")
@@ -591,7 +591,7 @@ class Scanner(
             val equity = Paper.stats(acc, px).equity
             val usd = Paper.sizeForRisk(equity, acc.cash, s.riskPct, h.entry, h.sl)
             when (val r = paper.open(v.symbol, d, usd, h.entry, h.sl, h.tp, "auto")) {
-                is Paper.Result.Ok -> logs.add(LogKind.SIG, "Paper trade opened: ${v.symbol} ${h.dir} $${Fmt.fixed(usd, 0)} (risk ${Fmt.fixed(s.riskPct, 1)}% of paper equity)")
+                is Paper.Result.Ok -> logs.add(LogKind.SIG, "Paper trade opened: ${v.symbol} ${Words.call(h.dir)} $${Fmt.fixed(usd, 0)} (risk ${Fmt.fixed(s.riskPct, 1)}% of paper equity)")
                 is Paper.Result.Error -> logs.add(LogKind.ERR, "Paper trade skipped for ${v.symbol}: ${r.message}")
             }
         }
@@ -619,7 +619,7 @@ class Scanner(
                 else -> null
             } ?: return@map h
             changed = true
-            logs.add(if (status.contains("WIN")) LogKind.SIG else LogKind.ERR, "Result: ${h.symbol} ${h.dir} → $status at ${Fmt.price(p)} (${Fmt.pct((p / h.entry - 1) * 100 * (if (up) 1 else -1))})")
+            logs.add(if (status.contains("WIN")) LogKind.SIG else LogKind.ERR, "Result: ${h.symbol} ${Words.call(h.dir)} → $status at ${Fmt.price(p)} (${Fmt.pct((p / h.entry - 1) * 100 * (if (up) 1 else -1))})")
             h.copy(status = status, exitP = p, exitT = now)
         }
         if (changed) {

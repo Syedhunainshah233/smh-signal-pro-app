@@ -99,7 +99,7 @@ fun PaperScreen(g: AppGraph, onOpenPro: (String) -> Unit) {
             Row(Modifier.fillMaxWidth().background(Smh.panel, RoundedCornerShape(12.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(end = 8.dp)) {
                     Text("Auto paper-trade every signal", color = Smh.ink, fontSize = 14.sp)
-                    Text("Opens each new UP/DOWN signal with the plan's TP/SL, risking ${Fmt.fixed(settings.riskPct, 1)}% of paper equity", color = Smh.mute, fontSize = 12.sp)
+                    Text("Opens each new bullish or bearish signal with the plan's TP/SL, risking ${Fmt.fixed(settings.riskPct, 1)}% of paper equity", color = Smh.mute, fontSize = 12.sp)
                 }
                 Switch(
                     checked = settings.autoPaper, onCheckedChange = { v -> g.scanner.update { it.copy(autoPaper = v) } }, modifier = Modifier.testTag("autoPaper"),

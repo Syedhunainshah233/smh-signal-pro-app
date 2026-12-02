@@ -49,6 +49,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import com.smhsignalpro.app.core.Words
 import com.smhsignalpro.app.ui.components.SmhField
 import com.smhsignalpro.app.ui.components.SmhButton
 import com.smhsignalpro.app.ui.components.Segmented
@@ -108,7 +109,7 @@ object ChartJson {
             p.sl?.let { out.add(Line(it, "#FF6B7A", "SL #${p.id}")) }
         }
         signal?.let { (dir, tp, sl) ->
-            out.add(Line(tp, "#2EE59D", "Signal $dir TP", dashed = true))
+            out.add(Line(tp, "#2EE59D", "Signal ${Words.call(dir)} TP", dashed = true))
             out.add(Line(sl, "#FF6B7A", "Signal SL", dashed = true))
         }
         return out
