@@ -20,6 +20,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.services.storage.TestStorage
 import com.smhsignalpro.app.engine.Candle
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,6 +30,14 @@ import java.util.Random
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class ScreenshotTest {
+    @After
+    fun cleanUp() {
+        val app = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as SmhApp
+        runBlocking { app.graph.scanner.resetForTest() }
+        app.graph.paper.reset(com.smhsignalpro.app.data.Paper.DEFAULT_START)
+        app.graph.scanner.update { it.copy(autoScan = true, liveStreams = true, autoPaper = false) }
+    }
+
     @get:Rule
     val rule = createAndroidComposeRule<MainActivity>()
 

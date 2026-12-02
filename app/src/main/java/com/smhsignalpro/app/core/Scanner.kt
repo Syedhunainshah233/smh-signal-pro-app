@@ -407,6 +407,13 @@ class Scanner(
         }
     }
 
+    /** Test hook: forgets demo data so the next test starts from a clean engine. */
+    suspend fun resetForTest() {
+        mutex.withLock { coins.clear() }
+        px.clear(); forced.clear(); universe = emptyList(); prevSignals = emptySet()
+        _state.update { it.copy(coins = emptyList(), signals = emptyList()) }
+    }
+
     suspend fun forceSignalForTest(symbol: String, dir: String?) {
         if (dir == null) forced.remove(symbol) else forced[symbol] = dir
         rescore(false)

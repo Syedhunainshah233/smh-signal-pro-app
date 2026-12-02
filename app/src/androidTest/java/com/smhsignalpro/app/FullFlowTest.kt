@@ -25,6 +25,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,6 +39,14 @@ import java.util.Random
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class FullFlowTest {
+    @After
+    fun cleanUp() {
+        val app = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as SmhApp
+        runBlocking { app.graph.scanner.resetForTest() }
+        app.graph.paper.reset(com.smhsignalpro.app.data.Paper.DEFAULT_START)
+        app.graph.scanner.update { it.copy(autoScan = true, liveStreams = true, autoPaper = false) }
+    }
+
     @get:Rule
     val rule = createAndroidComposeRule<MainActivity>()
 
@@ -181,7 +190,7 @@ class FullFlowTest {
 
         // draw a trend line with a real finger drag on the chart
         rule.onNodeWithTag("tool_trend").performScrollTo().performClick()
-        rule.onNodeWithTag("proChart").performScrollTo().performTouchInput {
+        rule.onNodeWithTag("proChart").performTouchInput {
             swipe(Offset(width * 0.25f, height * 0.6f), Offset(width * 0.6f, height * 0.3f), 600)
         }
         val drawn = runCatching { rule.waitUntil(8_000) { g.store.loadDrawings("BTCUSDT").contains("\"trend\"") }; true }.getOrDefault(false)
