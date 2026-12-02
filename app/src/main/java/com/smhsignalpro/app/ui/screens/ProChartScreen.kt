@@ -202,7 +202,16 @@ fun ProChartScreen(g: AppGraph, symbol: String, onBack: () -> Unit) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            error = "Could not load $symbol $tf candles (${e.message ?: "network error"})."
+            // Offline: fall back to the candles the scanner already has for this timeframe.
+            val cached = if (tf == cfg.iv) g.scanner.state.value.coins.firstOrNull { it.symbol == symbol }?.candles else null
+            if (!cached.isNullOrEmpty()) {
+                candles = cached.takeLast(1500)
+                price = cached.last().c
+                js("SMH.setData(${JSONObject.quote(ChartJson.data(candles, tf))})")
+                error = "Offline: showing the last scanned candles."
+            } else {
+                error = "Could not load $symbol $tf candles (${e.message ?: "network error"})."
+            }
         } finally {
             loading = false
         }
