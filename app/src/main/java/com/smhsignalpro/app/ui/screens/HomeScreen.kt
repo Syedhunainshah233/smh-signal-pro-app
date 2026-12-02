@@ -42,6 +42,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.animation.core.FastOutSlowInEasing
 import com.smhsignalpro.app.core.Words
 import com.smhsignalpro.app.ui.components.SmhField
 import com.smhsignalpro.app.ui.components.Segmented
@@ -159,7 +165,7 @@ fun HomeScreen(g: AppGraph, onOpen: (String) -> Unit) {
             color = Smh.mute, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = Dimens.screen, vertical = 4.dp),
         )
         PullToRefreshBox(isRefreshing = st.scanning && st.coins.isEmpty(), onRefresh = { g.scanner.scanNow() }, modifier = Modifier.weight(1f)) {
-            LazyColumn(Modifier.fillMaxSize().testTag("coinList"), contentPadding = PaddingValues(horizontal = Dimens.screen, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(Modifier.fillMaxSize().testTag("coinList"), contentPadding = PaddingValues(horizontal = Dimens.screen, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (rows.isEmpty()) {
                     item(key = "empty") {
                         EmptyState(
@@ -203,11 +209,34 @@ private fun CoinRow(v: CoinView, livePrice: Double?, modifier: Modifier, onClick
     val signal = v.decision.dir
     val pulse = rememberInfiniteTransition(label = "pulse")
     val glow by pulse.animateFloat(.55f, 1f, infiniteRepeatable(tween(1100), RepeatMode.Reverse), label = "glow")
+    // Slow "breathing" neon border for bullish (green) / bearish (red) signals.
+    val breath by pulse.animateFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breath")
+    val glowColor = if (signal != null) Smh.dir(signal) else Color.Transparent
     Row(
         modifier
             .fillMaxWidth()
+            .then(
+                if (signal != null) Modifier.drawBehind {
+                    val r = 14.dp.toPx()
+                    // soft outer glow: a few widening, fading strokes around the card
+                    for (k in 1..5) {
+                        val spread = k * 2.2.dp.toPx() * (0.6f + 0.4f * breath)
+                        drawRoundRect(
+                            color = glowColor.copy(alpha = (0.16f - k * 0.028f) * (0.45f + 0.55f * breath)),
+                            topLeft = Offset(-spread, -spread),
+                            size = Size(size.width + 2 * spread, size.height + 2 * spread),
+                            cornerRadius = CornerRadius(r + spread),
+                            style = Stroke(width = 2.4.dp.toPx()),
+                        )
+                    }
+                } else Modifier,
+            )
             .background(if (signal != null) Smh.panel2 else Smh.panel, RoundedCornerShape(14.dp))
-            .border(1.dp, if (signal != null) Smh.dir(signal).copy(alpha = .55f) else Smh.line, RoundedCornerShape(14.dp))
+            .border(
+                if (signal != null) (1.2f + 0.8f * breath).dp else 1.dp,
+                if (signal != null) glowColor.copy(alpha = 0.45f + 0.55f * breath) else Smh.line,
+                RoundedCornerShape(14.dp),
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp)
             .testTag("coin_${v.symbol}"),

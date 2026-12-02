@@ -132,8 +132,11 @@ fun KeyValues(rows: List<Triple<String, String, Color>>, modifier: Modifier = Mo
     Column(modifier.fillMaxWidth()) {
         for ((k, v, c) in rows) {
             Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(k, color = Smh.mute, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                Text(v, color = c, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(k, color = Smh.mute, fontSize = 13.sp, modifier = Modifier.weight(1f).padding(end = 8.dp))
+                Text(
+                    v, color = c, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1.1f, fill = false),
+                )
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Smh.line))
         }

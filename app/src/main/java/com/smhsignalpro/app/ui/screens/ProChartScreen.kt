@@ -167,7 +167,8 @@ fun ProChartScreen(g: AppGraph, symbol: String, onBack: () -> Unit) {
     var ind by rememberSaveable { mutableStateOf(Triple(true, true, true)) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
-    fun js(code: String) { web?.evaluateJavascript(code, null) }
+    // WebView must only be touched on its own (main) thread, whatever thread asks.
+    fun js(code: String) { web?.let { w -> w.post { w.evaluateJavascript(code, null) } } }
 
     // history
     LaunchedEffect(symbol, tf, ready) {
