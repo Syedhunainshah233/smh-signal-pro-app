@@ -6,7 +6,9 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -47,11 +49,13 @@ class ScreenshotTest {
         TestStorage().openOutputFile("shots/$name.png").use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun swipe() { rule.onRoot().performTouchInput { swipeUp() } }
+    /** Swipe in the middle of the screen (the bottom edge is the navigation bar / gesture area). */
+    private fun swipe() { rule.onRoot().performTouchInput { swipeUp(startY = top + height * 0.75f, endY = top + height * 0.2f, durationMillis = 400) } }
 
     @Test
     fun captureAllScreens() {
         rule.waitUntilExactlyOneExists(hasTestTag("tab_home"), 20_000)
+        rule.waitUntil(15_000) { rule.onAllNodesWithText("Crypto signals, 100% free").fetchSemanticsNodes().isEmpty() }
         val g = rule.activity.applicationContext.graph
         runBlocking {
             g.scanner.loadForTest(
@@ -73,12 +77,13 @@ class ScreenshotTest {
         rule.onNodeWithTag("tab_settings").performClick(); shot("09-settings")
         swipe(); shot("10-settings-scroll")
         rule.onNodeWithTag("tab_home").performClick()
-        rule.waitUntilAtLeastOneExists(hasTestTag("coin_ETHUSDT"), 10_000)
-        rule.onNodeWithTag("coin_ETHUSDT").performClick()
+        rule.waitUntilAtLeastOneExists(hasTestTag("coin_BTCUSDT"), 10_000)
+        rule.onNodeWithTag("coin_BTCUSDT").performClick()
         rule.waitUntilExactlyOneExists(hasTestTag("openPro"), 10_000)
-        rule.onNodeWithTag("openPro").performClick()
+        rule.onNodeWithTag("openPro").performScrollTo().performClick()
         rule.waitUntilExactlyOneExists(hasTestTag("chartReady"), 30_000)
         Thread.sleep(1500)
         shot("11-pro-chart")
+        rule.onNodeWithTag("tool_trend").performScrollTo().performClick(); shot("12-pro-tool")
     }
 }
