@@ -10,7 +10,7 @@
   var ctx = layer.getContext("2d");
 
   var chart = LWC.createChart(box, {
-    autoSize: true,
+    width: Math.max(1, box.clientWidth), height: Math.max(1, box.clientHeight),
     layout: { background: { type: "solid", color: "#04060B" }, textColor: "#8A97B0", fontSize: 11, attributionLogo: true },
     grid: { vertLines: { color: "#0E1626" }, horzLines: { color: "#0E1626" } },
     crosshair: { mode: LWC.CrosshairMode.Normal, vertLine: { color: "#3A4A6B", labelBackgroundColor: "#13254A" }, horzLine: { color: "#3A4A6B", labelBackgroundColor: "#13254A" } },
@@ -55,6 +55,9 @@
 
   function resizeLayer() {
     var dpr = window.devicePixelRatio || 1;
+    // Do not rely on autoSize alone: older Android WebViews lay out late. Size the chart ourselves.
+    var w = box.clientWidth, h = box.clientHeight;
+    if (w > 0 && h > 0) chart.resize(w, h);
     layer.width = Math.round(box.clientWidth * dpr);
     layer.height = Math.round(box.clientHeight * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -195,6 +198,7 @@
   window.addEventListener("resize", resizeLayer);
   if (window.ResizeObserver) new ResizeObserver(resizeLayer).observe(box);
   setInterval(function () { dirty = true; }, 400);
+  window.addEventListener("load", resizeLayer);
 
   // ------------------------------------------------------------ API for Kotlin
   window.SMH = {
@@ -251,6 +255,8 @@
     },
     clearDrawings: function () { drawings = []; save(); dirty = true; },
     fit: function () { chart.timeScale().scrollToRealTime(); },
+    resize: function () { resizeLayer(); },
+    size: function () { return [box.clientWidth, box.clientHeight]; },
     count: function () { return drawings.length; },
     /** PNG of the chart plus drawings (used by tests and could power a "share chart" button). */
     snapshot: function () {

@@ -232,6 +232,9 @@ fun ProChartScreen(g: AppGraph, symbol: String, onBack: () -> Unit) {
         js("SMH.setMarkers(${JSONObject.quote(ChartJson.markers(account, symbol, candles.first().t))})")
     }
     LaunchedEffect(ready, tool) { if (ready) js("SMH.setTool('$tool')") }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) { focus.clearFocus(); keyboard?.hide() }
 
     Column(Modifier.fillMaxSize().imePadding()) {
         Row(Modifier.fillMaxWidth().height(52.dp).padding(end = Dimens.screen), verticalAlignment = Alignment.CenterVertically) {
@@ -273,6 +276,9 @@ fun ProChartScreen(g: AppGraph, symbol: String, onBack: () -> Unit) {
                             ),
                             "Android",
                         )
+                        addOnLayoutChangeListener { v, l, t, r, b, ol, ot, or2, ob ->
+                            if (r - l != or2 - ol || b - t != ob - ot) (v as WebView).evaluateJavascript("window.SMH && SMH.resize()", null)
+                        }
                         loadUrl("file:///android_asset/chart/index.html")
                         web = this
                         ChartDebug.web = java.lang.ref.WeakReference(this)
