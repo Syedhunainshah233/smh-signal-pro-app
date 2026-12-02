@@ -63,6 +63,13 @@ jobs:
           rm -f release.jks
           exit $status
 
+      - name: Check release signing
+        if: success()
+        run: |
+          aab=app/build/outputs/bundle/release/app-release.aab
+          sha=$(keytool -printcert -jarfile "$aab" 2>/dev/null | grep -m1 "SHA1:" | awk '{print $2}')
+          if [ -n "$sha" ]; then echo "::notice::Release bundle is signed. Upload key SHA1: $sha"; else echo "::warning::Release bundle is NOT signed (signing secrets missing or wrong)"; fi
+
       - name: Report errors
         if: always()
         run: python tools/ci/annotate.py
