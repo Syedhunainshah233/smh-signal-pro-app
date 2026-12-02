@@ -67,6 +67,10 @@ import com.smhsignalpro.app.core.CoinView
 import com.smhsignalpro.app.core.Timeframe
 import com.smhsignalpro.app.data.Settings
 import com.smhsignalpro.app.engine.BtSummary
+import com.smhsignalpro.app.engine.Edge
+import com.smhsignalpro.app.engine.EdgeModel
+import com.smhsignalpro.app.engine.FlowEdge
+import com.smhsignalpro.app.engine.Gates
 import com.smhsignalpro.app.engine.Factor
 import com.smhsignalpro.app.engine.Fmt
 import com.smhsignalpro.app.engine.Js
@@ -116,7 +120,7 @@ fun CoinScreen(g: AppGraph, symbol: String, onBack: () -> Unit) {
         val v = view ?: return@produceState
         value = withContext(Dispatchers.Default) {
             val btc = if (v.symbol == "BTCUSDT") null else st.coins.firstOrNull { it.symbol == "BTCUSDT" }?.candles
-            val r = RiskModel.risk(v.ind, v.candles, v.score, v.reg, tf.horizon, tf.periodsPerYear, btc, SystemRng())
+            val r = RiskModel.risk(v.ind.copy(vol = v.simVol), v.candles, v.score, v.reg, tf.horizon, tf.periodsPerYear, btc, SystemRng())
             r to RiskModel.plan(v.ind, v.candles.last().c, v.decision.dir, v.score, settings.plan, r)
         }
     }
@@ -129,8 +133,8 @@ fun CoinScreen(g: AppGraph, symbol: String, onBack: () -> Unit) {
             val res = withContext(Dispatchers.Default) {
                 val last = (if (candles.isNotEmpty()) candles.last().c else v.ind.last)
                 val rng = SystemRng()
-                val paths = Simulation.paths(last, v.ind.vol, v.score, tf.horizon, 20, v.reg, rng)
-                val big = Simulation.paths(last, v.ind.vol, v.score, tf.horizon, 1000, v.reg, rng).map { it[tf.horizon] }.sorted()
+                val paths = Simulation.paths(last, v.simVol, v.score, tf.horizon, 20, v.reg, rng)
+                val big = Simulation.paths(last, v.simVol, v.score, tf.horizon, 1000, v.reg, rng).map { it[tf.horizon] }.sorted()
                 SimResult(paths, big.count { it > last } / 10.0, Js.q(big, .5), Js.q(big, .2), Js.q(big, .8), last)
             }
             sim = res
@@ -319,6 +323,7 @@ private fun Report(v: CoinView, risk: Pair<Risk, TradePlan>?, s: Settings, onCal
     Panel(Modifier.padding(top = 12.dp)) {
         Text("With the ${s.plan.title} plan (TP ${Fmt.fixed(s.plan.tp, 0)} ATR / SL ${Fmt.fixed(s.plan.sl, 1)} ATR) the break-even win rate is ${Fmt.fixed(be, 0)}%. Profit needs a win rate above that, not just a high one.", color = Smh.mute, fontSize = 13.sp)
     }
+    EdgeChecks(v.edge, v.flow)
     SectionTitle("Multi-factor model (weights adapt to the regime)")
     for (k in Factor.ORDER) {
         val f = v.factors.f[k] ?: 0.0
@@ -397,7 +402,61 @@ private fun Report(v: CoinView, risk: Pair<Risk, TradePlan>?, s: Settings, onCal
                 if (notional > s.capital) " (exceeds capital: ${Fmt.fixed(notional / s.capital, 1)}x leverage)" else "",
             color = Smh.ink, fontSize = 13.sp,
         )
+        v.edge?.let { e ->
+            Text(
+                "Suggested risk (half Kelly on the worst-case win rate): ${Fmt.fixed(e.kellyPct, 1)}% of capital" +
+                    if (e.kellyPct <= 0.0) " (no proven edge: skip or paper-trade)" else "",
+                color = Smh.mute, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp),
+            )
+        }
     }
+}
+
+@Composable
+private fun EdgeChecks(e: Edge?, flow: FlowEdge?) {
+    SectionTitle("Edge checks (v1.1)")
+    if (e == null) {
+        Text("Needs 300+ candles of history. Checks appear after the next scan.", color = Smh.mute, fontSize = 13.sp)
+        return
+    }
+    val ok = Smh.up
+    val bad = Smh.down
+    val info = Smh.ink
+    fun mark(pass: Boolean) = if (pass) "✓ " else "✗ "
+    val meta = e.metaProb
+    val hurstWord = when {
+        e.hurst >= 0.55 -> "trending"
+        e.hurst >= Gates.HURST_MIN -> "random walk"
+        else -> "choppy, mean-reverting"
+    }
+    val ofi = flow?.ofi
+    val vpin = flow?.vpin
+    KeyValues(
+        listOf(
+            Triple(mark(e.n >= Gates.MIN_TRADES) + "Backtest trades", "${e.n} (need ${Gates.MIN_TRADES})", if (e.n >= Gates.MIN_TRADES) ok else bad),
+            Triple(mark(e.wilson >= e.breakEven) + "Worst-case win rate (Wilson 90%)", "${Fmt.fixed(e.wilson, 0)}% vs break-even ${Fmt.fixed(e.breakEven, 0)}%", if (e.wilson >= e.breakEven) ok else bad),
+            Triple(mark(e.dsr >= Gates.DSR_MIN) + "Deflated Sharpe", "${Fmt.fixed(e.dsr * 100, 0)}% chance the edge is not luck (need ${Fmt.fixed(Gates.DSR_MIN * 100, 0)}%)", if (e.dsr >= Gates.DSR_MIN) ok else bad),
+            Triple("• HMM regime (info)", "Bull ${Fmt.fixed(e.hmmBull * 100, 0)}% · Side ${Fmt.fixed(e.hmmSide * 100, 0)}% · Bear ${Fmt.fixed(e.hmmBear * 100, 0)}%", info),
+            Triple("• Hurst exponent (info)", "${Fmt.fixed(e.hurst, 2)} ($hurstWord)", info),
+            Triple("GARCH volatility (next candles)", "${Fmt.fixed(e.garchSigma * 100, 2)}% vs normal ${Fmt.fixed(e.sampleSigma * 100, 2)}%", info),
+            Triple(
+                "• Meta-model (info)",
+                when {
+                    meta == null -> "learning (needs ${EdgeModel.META_MIN_TRADES} trades)"
+                    !e.metaUseful -> "${Fmt.fixed(meta * 100, 0)}% · not better than the backtest yet, ignored"
+                    else -> "${Fmt.fixed(meta * 100, 0)}% win chance · tested ${Fmt.fixed(e.metaOosBase ?: 0.0, 0)}% → ${Fmt.fixed(e.metaOosTaken ?: 0.0, 0)}% (${e.metaOosTakenN})"
+                },
+                if (!e.metaUseful || meta == null) Smh.mute else info,
+            ),
+            Triple(
+                (if (ofi != null) mark(ofi * e.dir >= -Gates.OFI_AGAINST) else "• ") + "Order flow (OFI, 2 min)",
+                ofi?.let { Fmt.sgn(it) + if (it > 0.1) " buyers" else if (it < -0.1) " sellers" else " balanced" } ?: "warming up (live streams)",
+                if (ofi == null) Smh.mute else if (ofi * e.dir >= -Gates.OFI_AGAINST) ok else bad,
+            ),
+            Triple("VPIN (flow toxicity)", vpin?.let { Fmt.fixed(it, 2) + if (it >= 0.5) " one-sided, careful" else " normal" } ?: "warming up (live streams)", if (vpin != null && vpin >= 0.5) Smh.amber else Smh.mute),
+            Triple("Half-Kelly risk", "${Fmt.fixed(e.kellyPct, 1)}% of capital", info),
+        ),
+    )
 }
 
 @Composable

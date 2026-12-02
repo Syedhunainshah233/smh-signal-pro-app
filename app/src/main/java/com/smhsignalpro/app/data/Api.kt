@@ -187,6 +187,18 @@ class Api(private val net: Net) {
 
     suspend fun klines(symbol: String, iv: String, limit: Int): List<Candle> = Parse.klines(net.spot("/api/v3/klines?symbol=$symbol&interval=$iv&limit=$limit"))
 
+    /** Up to [total] most recent candles, paging back 1000 at a time. */
+    suspend fun klinesHistory(symbol: String, iv: String, total: Int): List<Candle> {
+        var out = Parse.klines(net.spot("/api/v3/klines?symbol=$symbol&interval=$iv&limit=1000"))
+        while (out.size in 1 until total) {
+            val older = Parse.klines(net.spot("/api/v3/klines?symbol=$symbol&interval=$iv&limit=1000&endTime=${out.first().t - 1}"))
+            if (older.isEmpty()) break
+            out = older + out
+            if (older.size < 1000) break
+        }
+        return out.takeLast(total)
+    }
+
     suspend fun depth(symbol: String) = Parse.depth(net.spot("/api/v3/depth?symbol=$symbol&limit=100"))
 
     suspend fun funding(): Map<String, Funding> = Parse.premiumIndex(net.futures("/fapi/v1/premiumIndex"))

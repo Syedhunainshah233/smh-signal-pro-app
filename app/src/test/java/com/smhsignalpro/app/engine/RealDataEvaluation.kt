@@ -51,7 +51,7 @@ class RealDataEvaluation {
         return out.takeLast(total)
     }
 
-    private class Row(val r: Double, val win: Boolean, val pass: Map<String, Boolean>)
+    private class Row(val r: Double, val win: Boolean, val pass: Map<String, Boolean>, val late: Boolean)
 
     private fun outcome(k: List<Candle>, i: Int, dir: Int, atr: Double, h: Int, plan: Plan): Pair<Boolean, Double> {
         val e = k[i].c
@@ -97,20 +97,21 @@ class RealDataEvaluation {
                     val e = EdgeModel.edge(base, bt, dir, plan, 80)
                     for (g in single) pass[g.first().name] = Gates.failure(e, null, g) == null
                     pass["v1.1"] = Gates.failure(e, null, Gates.DEFAULT) == null
-                    pass["v1.1+DSR"] = Gates.failure(e, null, Gates.DEFAULT + Gate.DSR) == null
+                    pass["all gates"] = Gates.failure(e, null, Gate.entries.toSet()) == null
                 }
-                rows.add(Row(r, w, pass))
+                rows.add(Row(r, w, pass, i >= (window - 1 + k.size - 1 - h) / 2))
                 i += h
             }
         }
-        fun line(name: String) {
-            val sel = rows.filter { it.pass[name] == true }
+        fun line(name: String, half: Boolean? = null) {
+            val sel = rows.filter { it.pass[name] == true && (half == null || it.late == half) }
             val n = sel.size
             val wr = if (n > 0) sel.count { it.win } * 100.0 / n else 0.0
             val avg = if (n > 0) sel.sumOf { it.r } / n else 0.0
-            println("EVAL $name: ${sel.size} signals, win ${Fmt.fixed(wr, 1)}%, avg ${Fmt.fixed(avg, 3)} R, total ${Fmt.fixed(sel.sumOf { it.r }, 1)} R")
+            println("EVAL $name${when (half) { null -> ""; false -> " (1st half)"; true -> " (2nd half)" }}: ${sel.size} signals, win ${Fmt.fixed(wr, 1)}%, avg ${Fmt.fixed(avg, 3)} R, total ${Fmt.fixed(sel.sumOf { it.r }, 1)} R")
         }
         println("EVAL setup: ${coins.size} coins x 15m+1h, last ~1600 candles each, Balanced plan, decisions use only the previous 2000 candles")
-        for (name in listOf("v1.0") + Gate.entries.map { it.name } + listOf("v1.1", "v1.1+DSR")) line(name)
+        for (name in listOf("v1.0") + Gate.entries.map { it.name } + listOf("v1.1", "all gates")) line(name)
+        for (name in listOf("v1.0", "v1.1")) { line(name, false); line(name, true) }
     }
 }

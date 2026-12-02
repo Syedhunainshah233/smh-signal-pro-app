@@ -17,6 +17,11 @@ import com.smhsignalpro.app.engine.BacktestResult
 import com.smhsignalpro.app.engine.Candle
 import com.smhsignalpro.app.engine.Decision
 import com.smhsignalpro.app.engine.Deriv
+import com.smhsignalpro.app.engine.Edge
+import com.smhsignalpro.app.engine.EdgeBase
+import com.smhsignalpro.app.engine.EdgeModel
+import com.smhsignalpro.app.engine.FlowEdge
+import com.smhsignalpro.app.engine.Gates
 import com.smhsignalpro.app.engine.FactorInput
 import com.smhsignalpro.app.engine.Factors
 import com.smhsignalpro.app.engine.Flow
@@ -76,6 +81,11 @@ data class CoinView(
     val funding: Funding?,
     val whale: Flow,
     val liq: LiqFlow,
+    /** v1.1 checks for the call's direction (or the score's side when there is no call). */
+    val edge: Edge? = null,
+    val flow: FlowEdge? = null,
+    /** Per-candle volatility for simulations: GARCH forecast when available. */
+    val simVol: Double = ind.vol,
 ) {
     val base: String get() = symbol.removeSuffix("USDT")
     val isSignal: Boolean get() = decision.dir != null
@@ -128,6 +138,7 @@ class Scanner(
         var htf: Double? = null
         var htfAt: Long = 0
         var deriv: Deriv? = null
+        var edgeBase: EdgeBase? = null
     }
 
     private data class Ev(val t: Long, val usd: Double, val buy: Boolean)
@@ -144,6 +155,8 @@ class Scanner(
     private val px = ConcurrentHashMap<String, Double>()
     private val whales = ConcurrentHashMap<String, ArrayDeque<Ev>>()
     private val liqs = ConcurrentHashMap<String, ArrayDeque<Ev>>()
+    private val ofi = ConcurrentHashMap<String, OfiMeter>()
+    private val vpin = ConcurrentHashMap<String, VpinMeter>()
     private val onchain = ArrayDeque<Long>()
     @Volatile private var macro = Macro()
     private var prevSignals: Set<String> = emptySet()
@@ -171,6 +184,7 @@ class Scanner(
     private var loops: Job? = null
     private var whaleSocket: LiveSocket? = null
     private var whaleSymbols: List<String> = emptyList()
+    private var bookSocket: LiveSocket? = null
     private var liqSocket: LiveSocket? = null
     private var chainSocket: LiveSocket? = null
     private var klineSocket: LiveSocket? = null
@@ -318,15 +332,15 @@ class Scanner(
                         sem.withPermit {
                             try {
                                 val existing = mutex.withLock { coins[s]?.candles ?: emptyList() }
-                                val limit = if (existing.size >= 300) 60 else 1000
-                                val k = api.klines(s, iv, limit)
+                                val k = if (existing.size >= 300) api.klines(s, iv, 60) else api.klinesHistory(s, iv, HISTORY)
                                 if (gen != generation) return@withPermit
-                                val merged = mergeCandles(existing, k, 1000)
+                                val merged = mergeCandles(existing, k, HISTORY)
                                 val ind = Indicators.compute(merged)
                                 val bt = if (merged.size >= 300) Backtest.run(merged, t.horizon, _settings.value.plan) else null
+                                val eb = bt?.let { edgeBaseOf(s, it, t.horizon) }
                                 mutex.withLock {
                                     val c = coins.getOrPut(s) { Coin(s) }
-                                    c.candles = merged; c.ind = ind; c.bt = bt
+                                    c.candles = merged; c.ind = ind; c.bt = bt; c.edgeBase = eb
                                 }
                                 px[s] = merged.last().c
                                 ok.incrementAndGet()
@@ -340,7 +354,7 @@ class Scanner(
                 }.awaitAll()
             }
             if (gen != generation) return
-            logs.add(LogKind.BT, "${ok.get()}/${syms.size} coins loaded and backtested on up to 1000 candles each (${_settings.value.plan.title} plan).")
+            logs.add(LogKind.BT, "${ok.get()}/${syms.size} coins loaded and backtested on up to $HISTORY candles each (${_settings.value.plan.title} plan), with HMM, GARCH, Hurst and meta-model checks.")
 
             val cands = mutex.withLock {
                 syms.filter { s ->
@@ -372,7 +386,26 @@ class Scanner(
     private suspend fun rebacktestAll() {
         val plan = _settings.value.plan
         val h = tf.horizon
-        mutex.withLock { for (c in coins.values) if (c.candles.size >= 300) c.bt = Backtest.run(c.candles, h, plan) }
+        mutex.withLock {
+            for (c in coins.values) if (c.candles.size >= 300) {
+                val bt = Backtest.run(c.candles, h, plan)
+                c.bt = bt
+                c.edgeBase = edgeBaseOf(c.symbol, bt, h)
+            }
+        }
+    }
+
+    private fun edgeBaseOf(symbol: String, bt: BacktestResult, horizon: Int): EdgeBase? = try {
+        EdgeModel.base(bt, horizon)
+    } catch (e: RuntimeException) {
+        logs.add(LogKind.ERR, "$symbol edge checks failed: ${e.message}")
+        null
+    }
+
+    private fun flowOf(symbol: String): FlowEdge? {
+        val o = ofi[symbol]?.value(clock())
+        val v = vpin[symbol]?.value()
+        return if (o == null && v == null) null else FlowEdge(o, v)
     }
 
     /** Order book, higher timeframe and futures data for one coin (port of `confirm`). */
@@ -475,8 +508,19 @@ class Scanner(
                 val f = factorsFor(c, ind, pattern)
                 val score = Model.scoreOf(f.f, w)
                 val upP = Simulation.upPercent(ind, score, t.horizon, reg, rng)
-                val d = Rules.decide(f.f, score, upP, c.htf, t.htf, c.bt, s.minAcc.toDouble())
-                views.add(CoinView(sym, c.candles, ind, tickers[sym], reg, w, f, score, upP, d, pattern, c.bt, c.book, c.htf, c.deriv, funding[sym], whaleFlow(sym), liqFlow(sym)))
+                val d0 = Rules.decide(f.f, score, upP, c.htf, t.htf, c.bt, s.minAcc.toDouble())
+                val edir = when (d0.dir) { "UP" -> 1; "DOWN" -> -1; else -> if (score >= 0) 1 else -1 }
+                val eb = c.edgeBase
+                val bt = c.bt
+                val edge = if (eb != null && bt != null) EdgeModel.edge(eb, bt, edir, s.plan, maxOf(2, universe.size * 2)) else null
+                val flow = flowOf(sym)
+                val d = Gates.refine(d0, edge, flow)
+                views.add(
+                    CoinView(
+                        sym, c.candles, ind, tickers[sym], reg, w, f, score, upP, d, pattern, c.bt, c.book, c.htf, c.deriv, funding[sym], whaleFlow(sym), liqFlow(sym),
+                        edge = edge, flow = flow, simVol = eb?.garchSigma ?: ind.vol,
+                    ),
+                )
                 if (verbose && (d.dir != null || Math.abs(score) >= .1 || universe.size <= 40)) {
                     val cal = d.cal
                     logs.add(
@@ -665,10 +709,34 @@ class Scanner(
             onText = ::onAggTrade,
             onClosed = { logs.throttled(LogKind.ERR, "whale-closed", "Whale stream closed ($it), reconnecting…", 20_000) },
         ).also { it.start() }
+        bookSocket?.close()
+        val bookPath = "/stream?streams=" + universe.joinToString("/") { it.lowercase() + "@depth5" }
+        bookSocket = LiveSocket(
+            http, scope, LiveSocket.spot(bookPath),
+            onOpen = { logs.add(LogKind.INFO, "Order-flow meter live (OFI) on ${whaleSymbols.size} coins") },
+            onText = ::onDepth,
+            onClosed = { logs.throttled(LogKind.ERR, "book-closed", "Order-book stream closed ($it), reconnecting…", 20_000) },
+        ).also { it.start() }
+    }
+
+    private fun onDepth(text: String) {
+        try {
+            val o = JSONObject(text)
+            val sym = o.optString("stream").substringBefore('@').uppercase()
+            val d = o.optJSONObject("data") ?: return
+            val b = d.getJSONArray("bids").getJSONArray(0)
+            val a = d.getJSONArray("asks").getJSONArray(0)
+            ofi.getOrPut(sym) { OfiMeter() }.onBook(clock(), b.getString(0).toDouble(), b.getString(1).toDouble(), a.getString(0).toDouble(), a.getString(1).toDouble())
+        } catch (e: JSONException) {
+            return
+        } catch (e: NumberFormatException) {
+            return
+        }
     }
 
     private fun closeStreams() {
         whaleSocket?.close(); whaleSocket = null; whaleSymbols = emptyList()
+        bookSocket?.close(); bookSocket = null
         liqSocket?.close(); liqSocket = null
         chainSocket?.close(); chainSocket = null
     }
@@ -711,9 +779,11 @@ class Scanner(
             val p = d.getString("p").toDouble()
             val usd = p * d.getString("q").toDouble()
             px[s] = p
+            val buy = !d.getBoolean("m")
+            val bucket = maxOf((tickers[s]?.quoteVolume ?: 0.0) / 200, 20_000.0)
+            vpin.getOrPut(s) { VpinMeter() }.onTrade(usd, buy, bucket)
             val thr = thresholds[s] ?: 1e5
             if (usd < thr) return
-            val buy = !d.getBoolean("m")
             val q = whales.getOrPut(s) { ArrayDeque() }
             synchronized(q) { q.addLast(Ev(clock(), usd, buy)) }
             if (usd >= thr * 3) logs.throttled(LogKind.WHALE, "whale", "Whale ${if (buy) "BUY " else "SELL"} ${s.removeSuffix("USDT")} ${Fmt.money(usd)} @ ${Fmt.price(p)}")
@@ -798,6 +868,9 @@ class Scanner(
     }
 
     companion object {
+        /** Candles kept per coin: 2000 gives the backtest 25+ trades per side (v1.1). */
+        const val HISTORY = 2000
+
         const val ONCHAIN_BTC = 100
 
         /** Merges fresh candles into an existing series by open time, keeping the newest [max]. */

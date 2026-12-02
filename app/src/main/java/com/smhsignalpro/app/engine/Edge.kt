@@ -185,8 +185,12 @@ object Gates {
     const val META_MIN = 0.5
     const val OFI_AGAINST = 0.35
 
-    /** Gates switched on in the app (chosen from the real-data evaluation in CI). */
-    val DEFAULT: Set<Gate> = setOf(Gate.MIN_TRADES, Gate.WILSON, Gate.HMM, Gate.HURST, Gate.META, Gate.OFI)
+    /**
+     * Gates switched on in the app. Chosen from the out-of-sample evaluation on real Binance
+     * history (RealDataEvaluation): MIN_TRADES and DSR improved results; HMM, HURST and META did
+     * not, so they are shown as information only. OFI is live-only and cannot be backtested.
+     */
+    val DEFAULT: Set<Gate> = setOf(Gate.MIN_TRADES, Gate.WILSON, Gate.DSR, Gate.OFI)
 
     /** First failing check for a trade, or null when every enabled check passes. */
     fun failure(e: Edge, flow: FlowEdge?, on: Set<Gate> = DEFAULT): String? {
