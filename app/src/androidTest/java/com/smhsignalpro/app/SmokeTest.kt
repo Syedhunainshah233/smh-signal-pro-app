@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -101,7 +102,7 @@ class SmokeTest {
         rule.waitUntilExactlyOneExists(hasTestTag("openPro"), 10_000)
         rule.onNodeWithTag("openPro").performClick()
         rule.waitUntilExactlyOneExists(hasTestTag("chartReady"), 30_000)
-        for (t in listOf("tf_1h", "tool_trend", "tool_none", "ind_ema", "ind_ema", "tf_15m")) rule.onNodeWithTag(t).performClick()
+        for (t in listOf("tf_1h", "tool_trend", "tool_none", "ind_ema", "ind_ema", "tf_15m")) rule.onNodeWithTag(t).performScrollTo().performClick()
         rule.waitUntil(30_000) { runCatching { rule.onNodeWithTag("paperBuy").assertIsEnabled(); true }.getOrDefault(false) }
         rule.onNodeWithTag("paperBuy").performClick()
         rule.waitUntilExactlyOneExists(hasText("Bought", substring = true), 5_000)
@@ -127,8 +128,8 @@ class SmokeTest {
         rule.waitUntilExactlyOneExists(hasTestTag("openPro"), 10_000)
         rule.onNodeWithTag("openPro").performClick()
         rule.waitUntilExactlyOneExists(hasTestTag("chartReady"), 30_000)
-        for (t in listOf("tool_trend", "tool_ray", "tool_hline", "tool_rect", "tool_fib", "tool_erase", "tool_none", "ind_vwap", "ind_vol", "tf_4h", "tf_1d")) rule.onNodeWithTag(t).performClick()
-        rule.onNodeWithTag("tool_clear").performClick()
+        for (t in listOf("tool_trend", "tool_ray", "tool_hline", "tool_rect", "tool_fib", "tool_erase", "tool_none", "ind_vwap", "ind_vol", "tf_4h", "tf_1d")) rule.onNodeWithTag(t).performScrollTo().performClick()
+        rule.onNodeWithTag("tool_clear").performScrollTo().performClick()
         rule.onNodeWithText("Cancel").performClick()
         rule.onNodeWithTag("paperAmount").assertIsDisplayed()
         rule.onNodeWithTag("proBack").performClick()
