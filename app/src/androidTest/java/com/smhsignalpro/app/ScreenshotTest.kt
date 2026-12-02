@@ -1,9 +1,8 @@
 package com.smhsignalpro.app
 
 import android.graphics.Bitmap
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -46,7 +45,8 @@ class ScreenshotTest {
         rule.waitForIdle()
         Thread.sleep(400)
         rule.waitForIdle()
-        val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
+        // Real screen capture (includes the WebView chart, which captureToImage cannot draw).
+        val bmp = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
         TestStorage().openOutputFile("shots/$name.png").use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
@@ -84,7 +84,8 @@ class ScreenshotTest {
         rule.waitUntilExactlyOneExists(hasTestTag("openPro"), 10_000)
         rule.onNodeWithTag("openPro").performScrollTo().performClick()
         rule.waitUntilExactlyOneExists(hasTestTag("chartReady"), 30_000)
-        Thread.sleep(1500)
+        rule.waitUntil(30_000) { runCatching { rule.onNodeWithTag("paperBuy").assertIsEnabled(); true }.getOrDefault(false) }
+        Thread.sleep(2500)
         shot("11-pro-chart")
         rule.onNodeWithTag("tool_trend").performScrollTo().performClick(); shot("12-pro-tool")
     }
