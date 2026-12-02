@@ -184,8 +184,11 @@ enum class SignalMode(val key: String, val title: String) {
     STANDARD("standard", "Standard"),
     CLASSIC("classic", "Classic");
 
-    /** Calibration bucket size: with the trade-count check on, the bucket must be big enough to pass it. */
-    val minBucket: Int get() = if (Gate.MIN_TRADES in gates) Gates.MIN_TRADES else 8
+    /**
+     * Calibration bucket size. Forcing the bucket up to 25 trades gave a few more signals but a worse
+     * out-of-sample result (RealDataEvaluation, Dec 2026), so every mode keeps the original 8.
+     */
+    val minBucket: Int get() = 8
 
     val gates: Set<Gate> get() = when (this) {
         STRICT -> Gates.DEFAULT
