@@ -174,14 +174,26 @@ fun ProChartScreen(g: AppGraph, symbol: String, onBack: () -> Unit) {
     var tool by remember { mutableStateOf("none") }
     var ind by rememberSaveable { mutableStateOf(Triple(true, true, true)) }
     var error by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var reloadKey by remember { mutableStateOf(0) }
+    var engineSlow by remember { mutableStateOf(false) }
+    // Use the scanner's live price until the chart's own candles arrive, so trading works at once.
+    LaunchedEffect(symbol) { if (price <= 0) g.scanner.priceOf(symbol)?.let { price = it } }
     var confirmClear by remember { mutableStateOf(false) }
     // WebView must only be touched on its own (main) thread, whatever thread asks.
     fun js(code: String) { web?.let { w -> w.post { w.evaluateJavascript(code, null) } } }
 
     // history
-    LaunchedEffect(symbol, tf, ready) {
+    LaunchedEffect(ready, reloadKey) {
+        if (ready) return@LaunchedEffect
+        engineSlow = false
+        kotlinx.coroutines.delay(8_000)
+        if (!ready) engineSlow = true
+    }
+    LaunchedEffect(symbol, tf, ready, reloadKey) {
         if (!ready) return@LaunchedEffect
         error = null
+        loading = true
         try {
             val k = withContext(Dispatchers.IO) { g.api.klinesHistory(symbol, tf, 1500) }
             candles = k
@@ -190,7 +202,9 @@ fun ProChartScreen(g: AppGraph, symbol: String, onBack: () -> Unit) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            error = "Could not load $symbol $tf candles: ${e.message}"
+            error = "Could not load $symbol $tf candles (${e.message ?: "network error"})."
+        } finally {
+            loading = false
         }
     }
     // live candles
@@ -236,7 +250,9 @@ fun ProChartScreen(g: AppGraph, symbol: String, onBack: () -> Unit) {
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) { focus.clearFocus(); keyboard?.hide() }
 
-    Column(Modifier.fillMaxSize().imePadding()) {
+    // The whole screen scrolls, so nothing is ever pushed off the top on short phones or with the keyboard open.
+    val chartHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.5f).coerceIn(260f, 560f).dp
+    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth().height(52.dp).padding(end = Dimens.screen), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack, modifier = Modifier.testTag("proBack")) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Smh.ink) }
             Text("${symbol.removeSuffix("USDT")}/USDT", color = Smh.ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -246,7 +262,24 @@ fun ProChartScreen(g: AppGraph, symbol: String, onBack: () -> Unit) {
             if (ready) Text("Live", color = Smh.up, fontSize = 11.sp, modifier = Modifier.testTag("chartReady"))
         }
         Segmented(ChartJson.TIMEFRAMES, tf, { it }, { tf = it }, Modifier.fillMaxWidth().padding(horizontal = Dimens.screen), tagPrefix = "tf", height = 40.dp)
-        Box(Modifier.fillMaxWidth().weight(1f).heightIn(min = 240.dp).padding(top = 4.dp)) {
+        val status = when {
+            engineSlow && !ready -> "Chart engine is taking long to start."
+            error != null -> error
+            loading -> "Loading $tf candles…"
+            else -> null
+        }
+        if (status != null) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = Dimens.screen, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(status, color = if (error != null || engineSlow) Smh.down else Smh.mute, fontSize = 12.sp, modifier = Modifier.weight(1f).testTag("chartStatus"))
+                if (error != null || engineSlow) {
+                    TextButton(onClick = {
+                        if (!ready) { web?.reload() }
+                        reloadKey++
+                    }, modifier = Modifier.testTag("chartRetry")) { Text("Retry", color = Smh.blue2) }
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(chartHeight).padding(top = 4.dp)) {
             AndroidView(
                 modifier = Modifier.fillMaxSize().testTag("proChart"),
                 factory = { ctx ->
@@ -286,7 +319,6 @@ fun ProChartScreen(g: AppGraph, symbol: String, onBack: () -> Unit) {
                 },
                 onRelease = { it.destroy() },
             )
-            error?.let { Text(it, color = Smh.down, fontSize = 13.sp, modifier = Modifier.align(Alignment.Center).padding(16.dp)) }
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Dimens.screen, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for ((k, label) in TOOLS) Chip(label, tool == k, "tool_$k") { tool = if (tool == k && k != "none") "none" else k }
@@ -334,7 +366,8 @@ private fun PaperPanel(g: AppGraph, symbol: String, price: Double, cross: Double
     var amount by rememberSaveable { mutableStateOf("100") }
     var auto by rememberSaveable { mutableStateOf(true) }
     var msg by remember { mutableStateOf<String?>(null) }
-    val atr = remember(candles.size, candles.lastOrNull()?.t) { if (candles.size >= 30) Indicators.compute(candles).atr else 0.0 }
+    val scanAtr = g.scanner.state.collectAsStateWithLifecycle().value.coins.firstOrNull { it.symbol == symbol }?.ind?.atr ?: 0.0
+    val atr = remember(candles.size, candles.lastOrNull()?.t, scanAtr) { if (candles.size >= 30) Indicators.compute(candles).atr else scanAtr }
     val plan = settings.plan
     val mine = account.open.filter { it.symbol == symbol }
     fun trade(side: Int) {
@@ -347,16 +380,16 @@ private fun PaperPanel(g: AppGraph, symbol: String, price: Double, cross: Double
         }
     }
     Column(
-        Modifier.fillMaxWidth().heightIn(max = 300.dp).background(Smh.panel).verticalScroll(rememberScrollState()).padding(horizontal = Dimens.screen, vertical = 10.dp),
+        Modifier.fillMaxWidth().background(Smh.panel).padding(horizontal = Dimens.screen, vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Paper trading", color = Smh.ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            Text("Balance $${Fmt.fixed(account.cash, 2)}", color = Smh.mute, fontSize = 12.sp, maxLines = 1)
+            Text("Balance $${Fmt.fixed(maxOf(0.0, account.cash), 2)}", color = Smh.mute, fontSize = 12.sp, maxLines = 1)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Dimens.gap), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
             SmhField(amount, { amount = it.filter { ch -> ch.isDigit() || ch == '.' }.take(12) }, "Amount", Modifier.weight(1.1f).testTag("paperAmount"), number = true, prefix = "$")
-            SmhButton("BUY", { trade(1) }, Modifier.weight(1f).testTag("paperBuy"), color = Smh.up, content = Smh.bg, enabled = price > 0)
-            SmhButton("SELL", { trade(-1) }, Modifier.weight(1f).testTag("paperSell"), color = Smh.down, content = Smh.bg, enabled = price > 0)
+            SmhButton(if (price > 0) "BUY" else "…", { trade(1) }, Modifier.weight(1f).testTag("paperBuy"), color = Smh.up, content = Smh.bg, enabled = price > 0)
+            SmhButton(if (price > 0) "SELL" else "…", { trade(-1) }, Modifier.weight(1f).testTag("paperSell"), color = Smh.down, content = Smh.bg, enabled = price > 0)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = auto, onCheckedChange = { auto = it }, colors = CheckboxDefaults.colors(checkedColor = Smh.blue), modifier = Modifier.testTag("paperAutoTpSl"))

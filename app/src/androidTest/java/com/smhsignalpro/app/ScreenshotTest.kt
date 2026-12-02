@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -95,6 +96,8 @@ class ScreenshotTest {
         rule.waitUntil(30_000) { runCatching { rule.onNodeWithTag("paperBuy").assertIsEnabled(); true }.getOrDefault(false) }
         Thread.sleep(2500)
         shot("11-pro-chart")
+        rule.onNodeWithTag("proBack").assertIsDisplayed()
+        rule.onNodeWithTag("tf_1h").assertIsDisplayed()
         // The WebView chart is drawn by the GPU, so ask the page itself for an image of the chart.
         com.smhsignalpro.app.ui.screens.ChartDebug.snapshot = null
         rule.runOnUiThread { com.smhsignalpro.app.ui.screens.ChartDebug.web?.get()?.evaluateJavascript("SMH.snapshot()", null) }
