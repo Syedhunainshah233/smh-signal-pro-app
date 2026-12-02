@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Rule
@@ -91,6 +92,7 @@ class SmokeTest {
         rule.onNodeWithTag("tab_paper").performClick()
         rule.onNodeWithTag("paperReset").performClick()
         rule.onNodeWithTag("reset_10000").performClick()
+        rule.onNodeWithTag("paperList").performScrollToKey("openTitle")
         rule.waitUntilExactlyOneExists(hasText("Open positions (0)"), 5_000)
         rule.onNodeWithTag("tab_home").performClick()
         val loaded = runCatching { rule.waitUntilAtLeastOneExists(hasTestTag("coin_BTCUSDT"), 60_000); true }.getOrDefault(false)
@@ -107,6 +109,8 @@ class SmokeTest {
         rule.onNodeWithTag("proBack").performClick()
         rule.onNodeWithTag("back").performClick()
         rule.onNodeWithTag("tab_paper").performClick()
+        rule.waitUntilExactlyOneExists(hasTestTag("paperList"), 5_000)
+        rule.onNodeWithTag("paperList").performScrollToKey("openTitle")
         rule.waitUntilExactlyOneExists(hasText("Open positions (1)"), 5_000)
     }
 }
