@@ -41,7 +41,8 @@ if len(items) > 9:
 print(f"{len(items)} problem(s)")
 
 # Summary notice: test counts and the mirror tests' own report lines.
-tot = fails = 0
+tot = fails = skipped = 0
+skipped_names = []
 notes = []
 evals = []
 for f in sorted(glob.glob("app/build/test-results/**/*.xml", recursive=True) + glob.glob("app/build/outputs/androidTest-results/**/*.xml", recursive=True)):
@@ -52,10 +53,12 @@ for f in sorted(glob.glob("app/build/test-results/**/*.xml", recursive=True) + g
     for tc in root.iter("testcase"):
         tot += 1
         fails += bool(tc.findall("failure") or tc.findall("error"))
+        if tc.findall("skipped"):
+            skipped += 1; skipped_names.append(tc.get("name"))
     for out in root.iter("system-out"):
         notes += [l.strip() for l in (out.text or "").splitlines() if "MIRROR OK" in l or "coin screen" in l.lower()]
         evals += [l.strip() for l in (out.text or "").splitlines() if l.startswith("EVAL") or l.startswith("GARCH case") or l.startswith("Hurst ") or l.startswith("HMM ") or l.startswith("meta OOS")]
 if tot:
-    print("::notice::%d tests, %d failed. %s" % (tot, fails, " | ".join(dict.fromkeys(notes))))
+    print("::notice::%d tests, %d failed, %d skipped%s. %s" % (tot, fails, skipped, (" (" + ", ".join(skipped_names) + ")") if skipped_names else "", " | ".join(dict.fromkeys(notes))))
 if evals:
     print("::notice::" + " | ".join(dict.fromkeys(evals))[:3800])

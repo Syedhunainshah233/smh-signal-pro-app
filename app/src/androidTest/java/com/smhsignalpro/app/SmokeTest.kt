@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -72,8 +73,7 @@ class SmokeTest {
         waitForHome()
         // Network on CI runners can be flaky; only exercise the coin screen if BTC loaded.
         val loaded = runCatching { rule.waitUntilAtLeastOneExists(hasTestTag("coin_BTCUSDT"), 60_000); true }.getOrDefault(false)
-        println("Coin screen test: " + if (loaded) "market loaded, BTC screen exercised" else "market did not load, skipped")
-        if (!loaded) return
+        assumeTrue("market data did not load on this emulator", loaded)
         rule.onNodeWithTag("coin_BTCUSDT").performClick()
         rule.waitUntilExactlyOneExists(hasTestTag("simulate"), 10_000)
         rule.onNodeWithTag("call").assertIsDisplayed()
@@ -96,8 +96,7 @@ class SmokeTest {
         rule.waitUntilExactlyOneExists(hasText("Open positions (0)"), 5_000)
         rule.onNodeWithTag("tab_home").performClick()
         val loaded = runCatching { rule.waitUntilAtLeastOneExists(hasTestTag("coin_BTCUSDT"), 60_000); true }.getOrDefault(false)
-        println("Pro chart test: " + if (loaded) "market loaded" else "market did not load, skipped")
-        if (!loaded) return
+        assumeTrue("market data did not load on this emulator", loaded)
         rule.onNodeWithTag("coin_BTCUSDT").performClick()
         rule.waitUntilExactlyOneExists(hasTestTag("openPro"), 10_000)
         rule.onNodeWithTag("openPro").performClick()
