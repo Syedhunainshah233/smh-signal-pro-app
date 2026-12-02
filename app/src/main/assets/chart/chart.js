@@ -109,6 +109,9 @@
 
   function render() {
     dirty = false;
+    // Android lays the WebView out after the script runs, so keep the layer the chart's size.
+    var dpr = window.devicePixelRatio || 1;
+    if (layer.width !== Math.round(box.clientWidth * dpr) || layer.height !== Math.round(box.clientHeight * dpr)) resizeLayer();
     ctx.clearRect(0, 0, box.clientWidth, box.clientHeight);
     if (!data.length) return;
     drawings.forEach(function (d) { drawOne(d, false); });
@@ -190,6 +193,7 @@
     }
   });
   window.addEventListener("resize", resizeLayer);
+  if (window.ResizeObserver) new ResizeObserver(resizeLayer).observe(box);
   setInterval(function () { dirty = true; }, 400);
 
   // ------------------------------------------------------------ API for Kotlin
@@ -251,7 +255,7 @@
     /** PNG of the chart plus drawings (used by tests and could power a "share chart" button). */
     snapshot: function () {
       var c = chart.takeScreenshot(), x = c.getContext("2d");
-      x.drawImage(layer, 0, 0, c.width, c.height);
+      if (layer.width > 0 && layer.height > 0) x.drawImage(layer, 0, 0, c.width, c.height);
       var url = c.toDataURL("image/png");
       if (bridge.onSnapshot) bridge.onSnapshot(url);
       return url;

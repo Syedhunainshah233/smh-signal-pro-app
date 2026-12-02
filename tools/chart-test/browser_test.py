@@ -26,8 +26,12 @@ with sync_playwright() as pw:
     pg.on("pageerror", lambda e: errors.append(str(e)))
     pg.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
     pg.add_init_script(BRIDGE)
+    # Start with a 0-size page like an Android WebView before layout, then grow it.
+    pg.set_viewport_size({"width": 1, "height": 1})
     pg.goto(PAGE)
     pg.wait_for_function("window.__events.ready === 1 && window.SMH")
+    pg.set_viewport_size({"width": 412, "height": 640})
+    pg.wait_for_timeout(200)
     pg.evaluate("d => SMH.setData(d)", data)
     pg.evaluate("""() => { SMH.setLines(JSON.stringify([{price: 97500, color:'#2EE59D', title:'TP #1'},{price:96500,color:'#FF6B7A',title:'SL #1'},{price:97000,color:'#4C8DFF',title:'LONG #1',width:2},{price:98000,color:'#2EE59D',title:'Signal UP TP',dashed:true}]));
       SMH.setMarkers(JSON.stringify([{t: %d, up:true, below:true, color:'#4C8DFF', text:'Buy'},{t: %d, up:false, below:false, color:'#2EE59D', text:'TP +12.40'}])); }""" % (rows[-40]["t"], rows[-10]["t"]))
