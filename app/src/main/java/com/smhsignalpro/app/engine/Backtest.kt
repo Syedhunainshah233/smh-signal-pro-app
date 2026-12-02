@@ -10,7 +10,7 @@ enum class Plan(val key: String, val tp: Double, val sl: Double, val title: Stri
     }
 }
 
-data class Trade(val win: Boolean, val r: Double, val how: String, val dir: Int, val sc: Double, val t: Long)
+data class Trade(val win: Boolean, val r: Double, val how: String, val dir: Int, val sc: Double, val t: Long, val i: Int = -1)
 
 data class BtSummary(
     val n: Int,
@@ -26,6 +26,8 @@ data class BtSummary(
 
 class BacktestResult(
     val trades: List<Trade>,
+    /** Technical series the trades were taken on (kept for the v1.1 edge checks). */
+    val series: Backtest.Series? = null,
     val all: BtSummary,
     val longs: BtSummary,
     val shorts: BtSummary,
@@ -33,6 +35,13 @@ class BacktestResult(
     val spanStart: Long?,
     val spanEnd: Long,
 ) {
+    /** The trades [calib] summarises. */
+    fun calibTrades(dir: Int, strength: Double): List<Trade> {
+        val side = trades.filter { it.dir == dir }
+        val strong = side.filter { it.sc >= strength * .8 }
+        return if (strong.size >= 8) strong else side
+    }
+
     /** Win rate of past trades on this side, narrowed to similar strength when 8+ exist. */
     fun calib(dir: Int, strength: Double): BtSummary {
         val side = trades.filter { it.dir == dir }
@@ -193,12 +202,12 @@ object Backtest {
                 for (j in i + 1..end) {
                     val hitSL = if (dir > 0) s.l[j] <= sl else s.h[j] >= sl
                     val hitTP = if (dir > 0) s.h[j] >= tp else s.l[j] <= tp
-                    if (hitSL) { out = Trade(false, -1.0, "SL", dir, Math.abs(sc), k[i].t); break }
-                    if (hitTP) { out = Trade(true, plan.tp / plan.sl, "TP", dir, Math.abs(sc), k[i].t); break }
+                    if (hitSL) { out = Trade(false, -1.0, "SL", dir, Math.abs(sc), k[i].t, i); break }
+                    if (hitTP) { out = Trade(true, plan.tp / plan.sl, "TP", dir, Math.abs(sc), k[i].t, i); break }
                 }
                 if (out == null) {
                     val r = dir * (s.c[end] - e) / (plan.sl * a)
-                    out = Trade(r > 0, r, "EXP", dir, Math.abs(sc), k[i].t)
+                    out = Trade(r > 0, r, "EXP", dir, Math.abs(sc), k[i].t, i)
                 }
                 trades.add(out)
                 i += horizon
@@ -206,6 +215,7 @@ object Backtest {
         }
         return BacktestResult(
             trades = trades,
+            series = s,
             all = summarize(trades),
             longs = summarize(trades.filter { it.dir > 0 }),
             shorts = summarize(trades.filter { it.dir < 0 }),

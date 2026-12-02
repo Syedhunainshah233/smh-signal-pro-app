@@ -45,6 +45,13 @@ jobs:
       - name: Unit tests (including mirror tests)
         run: ./gradlew --no-daemon --stacktrace testDebugUnitTest 2>&1 | tee build-unit.log; exit ${PIPESTATUS[0]}
 
+      - name: Real-data evaluation of the signal checks (Binance history)
+        if: success()
+        continue-on-error: true
+        env:
+          SMH_EVAL: "1"
+        run: ./gradlew --no-daemon testDebugUnitTest --tests '*RealDataEvaluation*' --rerun 2>&1 | tee build-eval.log; exit ${PIPESTATUS[0]}
+
       - name: Lint
         if: success() || failure()
         run: ./gradlew --no-daemon lintDebug 2>&1 | tee build-lint.log; exit ${PIPESTATUS[0]}
