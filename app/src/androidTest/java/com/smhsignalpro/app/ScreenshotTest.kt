@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -77,6 +78,7 @@ class ScreenshotTest {
         rule.onNodeWithTag("tab_settings").performClick(); shot("09-settings")
         swipe(); shot("10-settings-scroll")
         rule.onNodeWithTag("tab_home").performClick()
+        rule.onNodeWithTag("search").performTextInput("BTC")
         rule.waitUntilAtLeastOneExists(hasTestTag("coin_BTCUSDT"), 10_000)
         rule.onNodeWithTag("coin_BTCUSDT").performClick()
         rule.waitUntilExactlyOneExists(hasTestTag("openPro"), 10_000)

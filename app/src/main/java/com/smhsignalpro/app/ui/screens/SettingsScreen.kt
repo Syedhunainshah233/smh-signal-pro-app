@@ -114,7 +114,7 @@ private fun Toggle(title: String, sub: String, value: Boolean, tag: String, onCh
         }
         Switch(
             checked = value, onCheckedChange = onChange, modifier = Modifier.testTag(tag),
-            colors = SwitchDefaults.colors(checkedTrackColor = Smh.blue, checkedThumbColor = Smh.ink),
+            colors = SwitchDefaults.colors(checkedTrackColor = Smh.blue, checkedThumbColor = Smh.ink, uncheckedThumbColor = Smh.mute, uncheckedTrackColor = Smh.panel2, uncheckedBorderColor = Smh.line),
         )
     }
 }

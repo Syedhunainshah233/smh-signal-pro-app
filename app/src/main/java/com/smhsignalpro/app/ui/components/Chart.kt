@@ -3,7 +3,7 @@ package com.smhsignalpro.app.ui.components
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -82,11 +82,12 @@ fun CandleChart(
             .testTag("chart")
             .semantics { contentDescription = "Live candle chart with volume and simulated paths" }
             .pointerInput(Unit) {
-                detectDragGestures(
+                // Horizontal drags move the crosshair; vertical drags go to the page so it scrolls.
+                detectHorizontalDragGestures(
                     onDragStart = { touch = it },
                     onDragEnd = { touch = null },
                     onDragCancel = { touch = null },
-                    onDrag = { change, _ -> touch = change.position },
+                    onHorizontalDrag = { change, _ -> touch = change.position },
                 )
             }
             .pointerInput(Unit) { detectTapGestures(onPress = { touch = it; tryAwaitRelease(); touch = null }) },

@@ -103,7 +103,7 @@ fun PaperScreen(g: AppGraph, onOpenPro: (String) -> Unit) {
                 }
                 Switch(
                     checked = settings.autoPaper, onCheckedChange = { v -> g.scanner.update { it.copy(autoPaper = v) } }, modifier = Modifier.testTag("autoPaper"),
-                    colors = SwitchDefaults.colors(checkedTrackColor = Smh.blue, checkedThumbColor = Smh.ink),
+                    colors = SwitchDefaults.colors(checkedTrackColor = Smh.blue, checkedThumbColor = Smh.ink, uncheckedThumbColor = Smh.mute, uncheckedTrackColor = Smh.panel2, uncheckedBorderColor = Smh.line),
                 )
             }
         }
