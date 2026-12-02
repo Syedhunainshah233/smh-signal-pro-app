@@ -248,6 +248,14 @@
     clearDrawings: function () { drawings = []; save(); dirty = true; },
     fit: function () { chart.timeScale().scrollToRealTime(); },
     count: function () { return drawings.length; },
+    /** PNG of the chart plus drawings (used by tests and could power a "share chart" button). */
+    snapshot: function () {
+      var c = chart.takeScreenshot(), x = c.getContext("2d");
+      x.drawImage(layer, 0, 0, c.width, c.height);
+      var url = c.toDataURL("image/png");
+      if (bridge.onSnapshot) bridge.onSnapshot(url);
+      return url;
+    },
   };
 
   resizeLayer();

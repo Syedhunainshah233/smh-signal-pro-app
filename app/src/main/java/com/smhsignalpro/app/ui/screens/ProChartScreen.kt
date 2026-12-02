@@ -136,6 +136,12 @@ object ChartJson {
     }
 }
 
+/** Hooks for UI tests: the live chart WebView and the last image it reported. */
+object ChartDebug {
+    @Volatile var web: java.lang.ref.WeakReference<WebView>? = null
+    @Volatile var snapshot: String? = null
+}
+
 private class ChartBridge(
     private val ready: () -> Unit,
     private val drawings: (String) -> Unit,
@@ -147,6 +153,7 @@ private class ChartBridge(
     @JavascriptInterface fun onDrawings(json: String) { main.post { drawings(json) } }
     @JavascriptInterface fun onToolDone() { main.post(toolDone) }
     @JavascriptInterface fun onCrosshair(price: Double) { main.post { crosshair(price) } }
+    @JavascriptInterface fun onSnapshot(dataUrl: String) { ChartDebug.snapshot = dataUrl }
 }
 
 private val TOOLS = listOf("none" to "Cursor", "trend" to "Trend", "ray" to "Ray", "hline" to "H-line", "rect" to "Box", "fib" to "Fib", "erase" to "Erase")
@@ -257,6 +264,7 @@ fun ProChartScreen(g: AppGraph, symbol: String, onBack: () -> Unit) {
                         )
                         loadUrl("file:///android_asset/chart/index.html")
                         web = this
+                        ChartDebug.web = java.lang.ref.WeakReference(this)
                     }
                 },
                 onRelease = { it.destroy() },

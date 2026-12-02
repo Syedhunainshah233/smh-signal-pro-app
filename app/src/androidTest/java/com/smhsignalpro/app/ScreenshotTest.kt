@@ -1,6 +1,8 @@
 package com.smhsignalpro.app
 
 import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasTestTag
@@ -45,8 +47,7 @@ class ScreenshotTest {
         rule.waitForIdle()
         Thread.sleep(400)
         rule.waitForIdle()
-        // Real screen capture (includes the WebView chart, which captureToImage cannot draw).
-        val bmp = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+        val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
         TestStorage().openOutputFile("shots/$name.png").use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
@@ -87,6 +88,12 @@ class ScreenshotTest {
         rule.waitUntil(30_000) { runCatching { rule.onNodeWithTag("paperBuy").assertIsEnabled(); true }.getOrDefault(false) }
         Thread.sleep(2500)
         shot("11-pro-chart")
+        // The WebView chart is drawn by the GPU, so ask the page itself for an image of the chart.
+        com.smhsignalpro.app.ui.screens.ChartDebug.snapshot = null
+        rule.runOnUiThread { com.smhsignalpro.app.ui.screens.ChartDebug.web?.get()?.evaluateJavascript("SMH.snapshot()", null) }
+        rule.waitUntil(15_000) { com.smhsignalpro.app.ui.screens.ChartDebug.snapshot != null }
+        val png = android.util.Base64.decode(com.smhsignalpro.app.ui.screens.ChartDebug.snapshot!!.substringAfter(","), android.util.Base64.DEFAULT)
+        TestStorage().openOutputFile("shots/11b-chart-canvas.png").use { it.write(png) }
         rule.onNodeWithTag("tool_trend").performScrollTo().performClick(); shot("12-pro-tool")
     }
 }
