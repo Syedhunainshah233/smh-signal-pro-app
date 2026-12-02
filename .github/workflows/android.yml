@@ -82,7 +82,7 @@ jobs:
         run: |
           m=app/build/outputs/mapping/release/mapping.txt
           for f in onReady onDrawings onToolDone onCrosshair onSnapshot; do
-            grep -Eq "void $f\(.*\) -> $f$" "$m" || { echo "::error::R8 removed or renamed ChartBridge.$f - the Pro chart would be blank in release"; exit 1; }
+            grep -Eq "void $f\(.*\).* -> $f$" "$m" || { echo "::error::R8 removed or renamed ChartBridge.$f - the Pro chart would be blank in release"; exit 1; }
           done
           echo "::notice::Release build keeps all 5 JavaScript bridge methods"
 
