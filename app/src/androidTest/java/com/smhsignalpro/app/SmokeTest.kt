@@ -78,11 +78,11 @@ class SmokeTest {
         rule.onNodeWithTag("coin_BTCUSDT").performClick()
         rule.waitUntilExactlyOneExists(hasTestTag("simulate"), 10_000)
         rule.onNodeWithTag("call").assertIsDisplayed()
-        rule.onNodeWithTag("simulate").performClick()
+        rule.onNodeWithTag("simulate").performScrollTo().performClick()
         rule.waitUntilExactlyOneExists(hasTestTag("simResult"), 30_000)
-        rule.onNodeWithTag("tab_Backtest").performClick()
-        rule.onNodeWithTag("tab_Indicators").performClick()
-        rule.onNodeWithTag("tab_Report").performClick()
+        rule.onNodeWithTag("tab_Backtest").performScrollTo().performClick()
+        rule.onNodeWithTag("tab_Indicators").performScrollTo().performClick()
+        rule.onNodeWithTag("tab_Report").performScrollTo().performClick()
         rule.onNodeWithTag("back").performClick()
         rule.waitUntilExactlyOneExists(hasTestTag("coinList"), 5_000)
     }
@@ -100,7 +100,7 @@ class SmokeTest {
         assumeTrue("market data did not load on this emulator", loaded)
         rule.onNodeWithTag("coin_BTCUSDT").performClick()
         rule.waitUntilExactlyOneExists(hasTestTag("openPro"), 10_000)
-        rule.onNodeWithTag("openPro").performClick()
+        rule.onNodeWithTag("openPro").performScrollTo().performClick()
         rule.waitUntilExactlyOneExists(hasTestTag("chartReady"), 30_000)
         for (t in listOf("tf_1h", "tool_trend", "tool_none", "ind_ema", "ind_ema", "tf_15m")) rule.onNodeWithTag(t).performScrollTo().performClick()
         rule.waitUntil(30_000) { runCatching { rule.onNodeWithTag("paperBuy").assertIsEnabled(); true }.getOrDefault(false) }
@@ -126,7 +126,7 @@ class SmokeTest {
             )
         }
         rule.waitUntilExactlyOneExists(hasTestTag("openPro"), 10_000)
-        rule.onNodeWithTag("openPro").performClick()
+        rule.onNodeWithTag("openPro").performScrollTo().performClick()
         rule.waitUntilExactlyOneExists(hasTestTag("chartReady"), 30_000)
         for (t in listOf("tool_trend", "tool_ray", "tool_hline", "tool_rect", "tool_fib", "tool_erase", "tool_none", "ind_vwap", "ind_vol", "tf_4h", "tf_1d")) rule.onNodeWithTag(t).performScrollTo().performClick()
         rule.onNodeWithTag("tool_clear").performScrollTo().performClick()
