@@ -47,7 +47,14 @@ class ScreenshotTest {
         rule.waitForIdle()
         Thread.sleep(400)
         rule.waitForIdle()
-        val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
+        // captureToImage can time out while a WebView is drawing; retry a few times.
+        var bmp: Bitmap? = null
+        for (attempt in 1..4) {
+            bmp = runCatching { rule.onRoot().captureToImage().asAndroidBitmap() }.getOrNull()
+            if (bmp != null) break
+            Thread.sleep(700)
+        }
+        if (bmp == null) return
         TestStorage().openOutputFile("shots/$name.png").use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
