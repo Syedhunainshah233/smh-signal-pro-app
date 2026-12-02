@@ -190,6 +190,14 @@ class FullFlowTest {
 
         // draw a trend line with a real finger drag on the chart
         rule.onNodeWithTag("tool_trend").performScrollTo().performClick()
+        // wait until the page has switched to the trend tool (the command reaches the WebView asynchronously)
+        rule.waitUntil(5_000) {
+            var t: String? = null
+            val latch = java.util.concurrent.CountDownLatch(1)
+            rule.runOnUiThread { com.smhsignalpro.app.ui.screens.ChartDebug.web?.get()?.evaluateJavascript("SMH.tool()") { t = it; latch.countDown() } ?: latch.countDown() }
+            latch.await(1, java.util.concurrent.TimeUnit.SECONDS)
+            t == "\"trend\""
+        }
         rule.onNodeWithTag("proChart").performTouchInput {
             swipe(Offset(width * 0.25f, height * 0.6f), Offset(width * 0.6f, height * 0.3f), 600)
         }

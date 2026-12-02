@@ -262,6 +262,7 @@
         dpr: window.devicePixelRatio, bars: data.length, layer: [layer.width, layer.height], ro: !!window.ResizeObserver, ua: navigator.userAgent });
     },
     count: function () { return drawings.length; },
+    tool: function () { return tool; },
     /** PNG of the chart plus drawings (used by tests and could power a "share chart" button). */
     snapshot: function () {
       var c = chart.takeScreenshot(), x = c.getContext("2d");
