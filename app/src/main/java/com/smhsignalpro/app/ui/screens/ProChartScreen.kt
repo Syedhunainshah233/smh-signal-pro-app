@@ -140,6 +140,7 @@ object ChartJson {
 object ChartDebug {
     @Volatile var web: java.lang.ref.WeakReference<WebView>? = null
     @Volatile var snapshot: String? = null
+    val errors: MutableList<String> = java.util.Collections.synchronizedList(ArrayList())
 }
 
 private class ChartBridge(
@@ -253,6 +254,16 @@ fun ProChartScreen(g: AppGraph, symbol: String, onBack: () -> Unit) {
                         this.settings.domStorageEnabled = false
                         this.settings.allowFileAccess = false
                         this.settings.allowContentAccess = false
+                        webChromeClient = object : android.webkit.WebChromeClient() {
+                            override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
+                                if (m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) {
+                                    val text = "Chart JS: ${m.message()} (line ${m.lineNumber()})"
+                                    ChartDebug.errors.add(text)
+                                    g.logs.add(com.smhsignalpro.app.data.LogKind.ERR, text)
+                                }
+                                return true
+                            }
+                        }
                         addJavascriptInterface(
                             ChartBridge(
                                 ready = { ready = true; js("SMH.setDrawings(${JSONObject.quote(g.store.loadDrawings(symbol))})") },

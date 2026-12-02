@@ -91,7 +91,10 @@ class ScreenshotTest {
         // The WebView chart is drawn by the GPU, so ask the page itself for an image of the chart.
         com.smhsignalpro.app.ui.screens.ChartDebug.snapshot = null
         rule.runOnUiThread { com.smhsignalpro.app.ui.screens.ChartDebug.web?.get()?.evaluateJavascript("SMH.snapshot()", null) }
-        rule.waitUntil(15_000) { com.smhsignalpro.app.ui.screens.ChartDebug.snapshot != null }
+        runCatching { rule.waitUntil(15_000) { com.smhsignalpro.app.ui.screens.ChartDebug.snapshot != null } }
+        val errs = com.smhsignalpro.app.ui.screens.ChartDebug.errors.toList()
+        org.junit.Assert.assertTrue("Chart JavaScript errors: $errs", errs.isEmpty())
+        org.junit.Assert.assertNotNull("chart did not return a snapshot", com.smhsignalpro.app.ui.screens.ChartDebug.snapshot)
         val png = android.util.Base64.decode(com.smhsignalpro.app.ui.screens.ChartDebug.snapshot!!.substringAfter(","), android.util.Base64.DEFAULT)
         TestStorage().openOutputFile("shots/11b-chart-canvas.png").use { it.write(png) }
         rule.onNodeWithTag("tool_trend").performScrollTo().performClick(); shot("12-pro-tool")
