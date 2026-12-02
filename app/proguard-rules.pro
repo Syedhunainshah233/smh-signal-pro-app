@@ -8,3 +8,10 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
+
+# The Pro chart page calls these from JavaScript (window.Android.onReady(), ...). Nothing in Kotlin calls
+# them, so without this rule R8 removes/renames them in release builds and the chart never starts.
+-keepattributes JavascriptInterface
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
