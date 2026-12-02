@@ -58,11 +58,15 @@ class AppGraph(app: Application) {
 /** Short ring for a new signal while the app is open (uses the phone's notification sound). */
 object SignalSound {
     private var last = 0L
+    /** Times the sound was triggered (read by UI tests). */
+    @Volatile var plays = 0
+        private set
 
     fun play(context: Context) {
         val now = System.currentTimeMillis()
         if (now - last < 4_000) return // several signals at once: ring once
         last = now
+        plays++
         try {
             val uri = android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION) ?: return
             android.media.RingtoneManager.getRingtone(context, uri)?.play()

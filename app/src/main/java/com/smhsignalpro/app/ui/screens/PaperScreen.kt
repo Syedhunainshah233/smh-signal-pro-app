@@ -136,7 +136,7 @@ fun PaperScreen(g: AppGraph, onOpenPro: (String) -> Unit) {
                     Text("Entry ${Fmt.price(p.entry)}" + (p.tp?.let { " · TP ${Fmt.price(it)}" } ?: "") + (p.sl?.let { " · SL ${Fmt.price(it)}" } ?: "") + " · ${p.source}", color = Smh.mute, fontSize = 11.sp)
                 }
                 Text(pnl?.let { money(it) } ?: "…", color = if ((pnl ?: 0.0) >= 0) Smh.up else Smh.down, fontWeight = FontWeight.SemiBold)
-                TextButton(onClick = { px?.let { g.paper.close(p.id, it) } }, enabled = px != null) { Text("Close", color = Smh.blue2) }
+                TextButton(onClick = { px?.let { g.paper.close(p.id, it) } }, enabled = px != null, modifier = Modifier.testTag("close_${p.id}")) { Text("Close", color = Smh.blue2) }
             }
         }
         item(key = "histTitle") { Text("Closed trades (${account.history.size})", color = Smh.blue2, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp)) }

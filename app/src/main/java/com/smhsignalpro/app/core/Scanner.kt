@@ -164,6 +164,8 @@ class Scanner(
     private val whales = ConcurrentHashMap<String, ArrayDeque<Ev>>()
     private val liqs = ConcurrentHashMap<String, ArrayDeque<Ev>>()
     private val ofi = ConcurrentHashMap<String, OfiMeter>()
+    /** Test hook: forces a call for a coin (UI tests check what a signal looks like). Never used by the app. */
+    private val forced = ConcurrentHashMap<String, String>()
     private val vpin = ConcurrentHashMap<String, VpinMeter>()
     private val onchain = ArrayDeque<Long>()
     @Volatile private var macro = Macro()
@@ -405,6 +407,11 @@ class Scanner(
         }
     }
 
+    suspend fun forceSignalForTest(symbol: String, dir: String?) {
+        if (dir == null) forced.remove(symbol) else forced[symbol] = dir
+        rescore(false)
+    }
+
     /** Test hook (UI screenshots without network): loads candles as if a scan had fetched them. */
     suspend fun loadForTest(data: Map<String, List<Candle>>) {
         val t = tf
@@ -540,7 +547,7 @@ class Scanner(
                 val bt = c.bt
                 val edge = if (eb != null && bt != null) EdgeModel.edge(eb, bt, edir, s.plan, maxOf(2, universe.size * 2), s.mode.minBucket) else null
                 val flow = flowOf(sym)
-                val d = Gates.refine(d0, edge, flow, s.mode.gates)
+                val d = forced[sym]?.let { fd -> d0.copy(dir = fd, why = "") } ?: Gates.refine(d0, edge, flow, s.mode.gates)
                 views.add(
                     CoinView(
                         sym, c.candles, ind, tickers[sym], reg, w, f, score, upP, d, pattern, c.bt, c.book, c.htf, c.deriv, funding[sym], whaleFlow(sym), liqFlow(sym),

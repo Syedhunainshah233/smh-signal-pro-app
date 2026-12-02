@@ -286,6 +286,9 @@ fun ProChartScreen(g: AppGraph, symbol: String, onBack: () -> Unit) {
                     WebView(ctx).apply {
                         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                         setBackgroundColor(android.graphics.Color.parseColor("#04060B"))
+                        // Not focusable: a focused WebView makes the screen jump-scroll to it. Touch still reaches the chart.
+                        isFocusable = false
+                        isFocusableInTouchMode = false
                         this.settings.javaScriptEnabled = true
                         this.settings.domStorageEnabled = false
                         this.settings.allowFileAccess = false
@@ -345,7 +348,7 @@ fun ProChartScreen(g: AppGraph, symbol: String, onBack: () -> Unit) {
             onDismissRequest = { confirmClear = false },
             title = { Text("Clear drawings?") },
             text = { Text("Removes every line and shape on $symbol.") },
-            confirmButton = { TextButton(onClick = { js("SMH.clearDrawings()"); confirmClear = false }) { Text("Clear", color = Smh.down) } },
+            confirmButton = { TextButton(onClick = { js("SMH.clearDrawings()"); confirmClear = false }, modifier = Modifier.testTag("confirmClearDrawings")) { Text("Clear", color = Smh.down) } },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
             containerColor = Smh.panel,
         )
