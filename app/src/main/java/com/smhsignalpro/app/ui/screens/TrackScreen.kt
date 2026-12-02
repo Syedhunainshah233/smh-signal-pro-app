@@ -10,8 +10,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -68,9 +68,9 @@ fun TrackScreen(g: AppGraph) {
     val live = g.scanner.liveStats(history)
     val timeFmt = SimpleDateFormat("MMM d, HH:mm", Locale.US)
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Live track record", color = Smh.ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().height(52.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Live track record", color = Smh.ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
             IconButton(onClick = {
                 val send = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
@@ -116,9 +116,10 @@ fun TrackScreen(g: AppGraph) {
                             Spacer(Modifier.width(8.dp))
                             Text("${h.iv} · ${h.acc}%", color = Smh.mute, fontSize = 12.sp)
                         }
-                        Text("${timeFmt.format(Date(h.t))} · entry ${Fmt.price(h.entry)} · TP ${Fmt.price(h.tp)} · SL ${Fmt.price(h.sl)}", color = Smh.mute, fontSize = 11.sp)
+                        Text("${timeFmt.format(Date(h.t))} · entry ${Fmt.price(h.entry)} · TP ${Fmt.price(h.tp)} · SL ${Fmt.price(h.sl)}", color = Smh.mute, fontSize = 11.sp, maxLines = 2)
                     }
-                    Text(h.status, color = color, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(h.status, color = color, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1)
                 }
             }
         }

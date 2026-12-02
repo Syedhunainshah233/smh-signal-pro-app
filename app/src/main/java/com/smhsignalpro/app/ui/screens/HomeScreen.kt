@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -31,8 +30,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -45,6 +42,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import com.smhsignalpro.app.ui.components.SmhField
+import com.smhsignalpro.app.ui.components.Segmented
+import com.smhsignalpro.app.ui.components.Dimens
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.foundation.layout.height
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
@@ -62,7 +67,6 @@ import com.smhsignalpro.app.core.Scanner
 import com.smhsignalpro.app.core.Timeframe
 import com.smhsignalpro.app.data.Settings
 import com.smhsignalpro.app.engine.Fmt
-import com.smhsignalpro.app.ui.components.ChoiceRow
 import com.smhsignalpro.app.ui.components.LogoMark
 import com.smhsignalpro.app.ui.components.StatusChip
 import com.smhsignalpro.app.ui.theme.Smh
@@ -98,15 +102,19 @@ fun HomeScreen(g: AppGraph, onOpen: (String) -> Unit) {
         if ((i + 1) % 8 == 0 && natives.isNotEmpty()) rows.add(Row0.Ad((i + 1) / 8 - 1))
     }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    Column(Modifier.fillMaxSize()) {
         // header
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(52.dp).padding(start = Dimens.screen, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             LogoMark(30.dp)
             Spacer(Modifier.width(10.dp))
-            Text("SMH", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
-            Text(" Signal", color = Color.White, fontWeight = FontWeight.Medium, fontSize = 19.sp)
-            Text(" Pro", color = Smh.blue2, fontWeight = FontWeight.Bold, fontSize = 19.sp)
-            Spacer(Modifier.weight(1f))
+            Text(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.Bold)) { append("SMH ") }
+                    withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.Medium)) { append("Signal ") }
+                    withStyle(SpanStyle(color = Smh.blue2, fontWeight = FontWeight.Bold)) { append("Pro") }
+                },
+                fontSize = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            )
             val left = ((st.nextScanAt - now) / 1000).coerceAtLeast(0)
             Text(
                 when {
@@ -114,14 +122,14 @@ fun HomeScreen(g: AppGraph, onOpen: (String) -> Unit) {
                     settings.autoScan -> "Next scan ${left}s"
                     else -> "Auto-scan off"
                 },
-                color = Smh.mute, fontSize = 12.sp,
+                color = Smh.mute, fontSize = 12.sp, maxLines = 1,
             )
             IconButton(onClick = { g.scanner.scanNow() }, modifier = Modifier.testTag("scanNow")) {
                 Icon(Icons.Filled.Refresh, contentDescription = "Scan now", tint = Smh.blue2)
             }
         }
         // status chips
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Dimens.screen, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             val cpi = st.macro.cpi
             StatusChip("CPI", if (cpi != null) Fmt.fixed(cpi.yoy, 1) + "% " + Scanner.monthName(cpi.date) else "…")
             StatusChip("Fear & Greed", st.macro.fg?.let { Fmt.fixed(it.value, 0) } ?: "…")
@@ -130,28 +138,27 @@ fun HomeScreen(g: AppGraph, onOpen: (String) -> Unit) {
             StatusChip("BTC 100+", st.onchain30m.toString(), live = st.streams.chain)
             StatusChip("Live accuracy", live.winRate?.let { Fmt.fixed(it, 0) + "% (${live.wins}/${live.closed})" } ?: "–")
         }
-        ChoiceRow(Settings.TIMEFRAMES, settings.iv, { it }, { iv -> g.scanner.update { s -> s.copy(iv = iv) } }, Modifier.padding(horizontal = 16.dp), tagPrefix = "Timeframe")
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = query, onValueChange = { query = it }, singleLine = true,
-                placeholder = { Text("Search coin") },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Smh.mute) },
-                modifier = Modifier.weight(1f).testTag("search"),
-                shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Smh.blue2, unfocusedBorderColor = Smh.line, focusedContainerColor = Smh.panel, unfocusedContainerColor = Smh.panel),
+        Segmented(
+            Settings.TIMEFRAMES, settings.iv, { it }, { iv -> g.scanner.update { s -> s.copy(iv = iv) } },
+            Modifier.fillMaxWidth().padding(horizontal = Dimens.screen, vertical = 4.dp), tagPrefix = "Timeframe", height = 44.dp,
+        )
+        Row(Modifier.fillMaxWidth().padding(horizontal = Dimens.screen, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            SmhField(
+                query, { query = it }, "Search coin", Modifier.weight(1f).testTag("search"),
+                leading = { Icon(Icons.Filled.Search, contentDescription = null, tint = Smh.mute) },
             )
-            Spacer(Modifier.width(8.dp))
-            ChoiceRow(listOf(false, true), onlySignals, { if (it) "Signals" else "All" }, { onlySignals = it }, tagPrefix = "Filter")
+            Spacer(Modifier.width(Dimens.gap))
+            Segmented(listOf(false, true), onlySignals, { if (it) "Signals" else "All" }, { onlySignals = it }, Modifier.width(148.dp), tagPrefix = "Filter")
         }
         st.error?.let { err ->
-            Text(err, color = Smh.bg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).background(Smh.down, RoundedCornerShape(10.dp)).padding(10.dp))
+            Text(err, color = Smh.bg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.screen).background(Smh.down, RoundedCornerShape(10.dp)).padding(10.dp))
         }
         Text(
             "${st.signals.size} signal${if (st.signals.size == 1) "" else "s"} · ${st.coins.size} coins · signal at ${settings.minAcc}%+ · ${Timeframe.of(settings.iv).label}",
-            color = Smh.mute, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            color = Smh.mute, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = Dimens.screen, vertical = 4.dp),
         )
         PullToRefreshBox(isRefreshing = st.scanning && st.coins.isEmpty(), onRefresh = { g.scanner.scanNow() }, modifier = Modifier.weight(1f)) {
-            LazyColumn(Modifier.fillMaxSize().testTag("coinList"), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(Modifier.fillMaxSize().testTag("coinList"), contentPadding = PaddingValues(horizontal = Dimens.screen, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (rows.isEmpty()) {
                     item(key = "empty") {
                         EmptyState(
@@ -207,16 +214,17 @@ private fun CoinRow(v: CoinView, livePrice: Double?, modifier: Modifier, onClick
     ) {
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(v.base, color = Smh.ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(v.base, color = Smh.ink, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1)
                 Spacer(Modifier.width(8.dp))
-                Text(Fmt.price(price), color = flash, fontSize = 14.sp)
+                Text(Fmt.price(price), color = flash, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             val chg = v.tick?.changePct ?: 0.0
             Text(
                 "${v.reg.label} · 24h ${Fmt.pct(chg, 1)}" + (v.decision.cal?.let { " · ${it.n} tested" } ?: ""),
-                color = Smh.mute, fontSize = 12.sp,
+                color = Smh.mute, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
+        Spacer(Modifier.width(8.dp))
         Column(horizontalAlignment = Alignment.End) {
             if (signal != null) {
                 Text(signal, color = Smh.dir(signal), fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.alpha(glow))

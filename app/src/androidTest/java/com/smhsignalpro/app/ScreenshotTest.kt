@@ -1,0 +1,84 @@
+package com.smhsignalpro.app
+
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.services.storage.TestStorage
+import com.smhsignalpro.app.engine.Candle
+import kotlinx.coroutines.runBlocking
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.util.Random
+
+/** Captures every screen with demo candles (no network needed) for layout review. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(AndroidJUnit4::class)
+class ScreenshotTest {
+    @get:Rule
+    val rule = createAndroidComposeRule<MainActivity>()
+
+    private fun candles(seed: Long, start: Double): List<Candle> {
+        val rnd = Random(seed)
+        var p = start
+        val t0 = System.currentTimeMillis() / 900_000 * 900_000 - 899L * 900_000
+        return List(900) { i ->
+            val o = p
+            p *= Math.exp(0.0004 + 0.006 * rnd.nextGaussian())
+            val v = 100 + 200 * rnd.nextDouble()
+            Candle(t0 + i * 900_000L, o, maxOf(o, p) * (1 + .002 * rnd.nextDouble()), minOf(o, p) * (1 - .002 * rnd.nextDouble()), p, v, v * p, v * (.4 + .3 * rnd.nextDouble()))
+        }
+    }
+
+    private fun shot(name: String) {
+        rule.waitForIdle()
+        Thread.sleep(400)
+        rule.waitForIdle()
+        val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
+        TestStorage().openOutputFile("shots/$name.png").use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun swipe() { rule.onRoot().performTouchInput { swipeUp() } }
+
+    @Test
+    fun captureAllScreens() {
+        rule.waitUntilExactlyOneExists(hasTestTag("tab_home"), 20_000)
+        val g = rule.activity.applicationContext.graph
+        runBlocking {
+            g.scanner.loadForTest(
+                mapOf("BTCUSDT" to candles(1, 97000.0), "ETHUSDT" to candles(2, 3600.0), "SOLUSDT" to candles(3, 210.0), "XRPUSDT" to candles(4, 2.4), "DOGEUSDT" to candles(5, 0.38), "PEPEUSDT" to candles(6, 0.0000123)),
+            )
+        }
+        rule.waitUntilAtLeastOneExists(hasTestTag("coin_BTCUSDT"), 10_000)
+        shot("01-home")
+        rule.onNodeWithTag("coin_BTCUSDT").performClick()
+        rule.waitUntilExactlyOneExists(hasTestTag("simulate"), 10_000)
+        shot("02-coin")
+        swipe(); shot("03-coin-scroll1")
+        swipe(); shot("04-coin-scroll2")
+        swipe(); swipe(); shot("05-coin-scroll3")
+        rule.onNodeWithTag("back").performClick()
+        rule.onNodeWithTag("tab_paper").performClick(); shot("06-paper")
+        rule.onNodeWithTag("tab_track").performClick(); shot("07-track")
+        rule.onNodeWithTag("tab_logs").performClick(); shot("08-logs")
+        rule.onNodeWithTag("tab_settings").performClick(); shot("09-settings")
+        swipe(); shot("10-settings-scroll")
+        rule.onNodeWithTag("tab_home").performClick()
+        rule.waitUntilAtLeastOneExists(hasTestTag("coin_ETHUSDT"), 10_000)
+        rule.onNodeWithTag("coin_ETHUSDT").performClick()
+        rule.waitUntilExactlyOneExists(hasTestTag("openPro"), 10_000)
+        rule.onNodeWithTag("openPro").performClick()
+        rule.waitUntilExactlyOneExists(hasTestTag("chartReady"), 30_000)
+        Thread.sleep(1500)
+        shot("11-pro-chart")
+    }
+}

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -66,12 +65,12 @@ fun PaperScreen(g: AppGraph, onOpenPro: (String) -> Unit) {
     val fmt = SimpleDateFormat("MMM d, HH:mm", Locale.US)
 
     LazyColumn(
-        Modifier.fillMaxSize().statusBarsPadding().testTag("paperList"),
-        contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.fillMaxSize().testTag("paperList"),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item(key = "head") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Paper trading", color = Smh.ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Paper trading", color = Smh.ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
                 TextButton(onClick = { reset = true }, modifier = Modifier.testTag("paperReset")) { Text("Reset", color = Smh.down) }
             }
             Text("Virtual money only. Fees 0.1% per side like Binance spot. Trades close at TP, SL or when you tap Close.", color = Smh.mute, fontSize = 12.sp)
@@ -98,7 +97,7 @@ fun PaperScreen(g: AppGraph, onOpenPro: (String) -> Unit) {
         }
         item(key = "auto") {
             Row(Modifier.fillMaxWidth().background(Smh.panel, RoundedCornerShape(12.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f).padding(end = 8.dp)) {
                     Text("Auto paper-trade every signal", color = Smh.ink, fontSize = 14.sp)
                     Text("Opens each new UP/DOWN signal with the plan's TP/SL, risking ${Fmt.fixed(settings.riskPct, 1)}% of paper equity", color = Smh.mute, fontSize = 12.sp)
                 }
@@ -133,7 +132,7 @@ fun PaperScreen(g: AppGraph, onOpenPro: (String) -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("${p.symbol.removeSuffix("USDT")} ${if (p.side > 0) "LONG" else "SHORT"} · $${Fmt.fixed(p.usd, 0)}", color = Smh.ink, fontWeight = FontWeight.SemiBold)
+                    Text("${p.symbol.removeSuffix("USDT")} ${if (p.side > 0) "LONG" else "SHORT"} · $${Fmt.fixed(p.usd, 0)}", color = Smh.ink, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Text("Entry ${Fmt.price(p.entry)}" + (p.tp?.let { " · TP ${Fmt.price(it)}" } ?: "") + (p.sl?.let { " · SL ${Fmt.price(it)}" } ?: "") + " · ${p.source}", color = Smh.mute, fontSize = 11.sp)
                 }
                 Text(pnl?.let { money(it) } ?: "…", color = if ((pnl ?: 0.0) >= 0) Smh.up else Smh.down, fontWeight = FontWeight.SemiBold)
@@ -160,8 +159,8 @@ fun PaperScreen(g: AppGraph, onOpenPro: (String) -> Unit) {
             title = { Text("Reset paper account?") },
             text = { Text("Closes the account and deletes all paper trades. Choose a new starting balance.") },
             confirmButton = {
-                Row {
-                    for (s in Paper.STARTS) TextButton(onClick = { g.paper.reset(s); reset = false }, modifier = Modifier.testTag("reset_${s.toInt()}")) { Text(Fmt.money(s)) }
+                Column(horizontalAlignment = Alignment.End) {
+                    for (s in Paper.STARTS) TextButton(onClick = { g.paper.reset(s); reset = false }, modifier = Modifier.testTag("reset_${s.toInt()}")) { Text("Start with $" + Fmt.fixed(s, 0)) }
                 }
             },
             dismissButton = { TextButton(onClick = { reset = false }) { Text("Cancel") } },
@@ -174,6 +173,6 @@ fun PaperScreen(g: AppGraph, onOpenPro: (String) -> Unit) {
 private fun Card(label: String, value: String, modifier: Modifier, color: androidx.compose.ui.graphics.Color, tag: String? = null) {
     Column(modifier.background(Smh.panel, RoundedCornerShape(12.dp)).border(1.dp, Smh.line, RoundedCornerShape(12.dp)).padding(12.dp).let { if (tag != null) it.testTag(tag) else it }) {
         Text(label, color = Smh.mute, fontSize = 11.sp)
-        Text(value, color = color, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text(value, color = color, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }

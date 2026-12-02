@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,6 +48,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import com.smhsignalpro.app.ui.components.SmhOutlineButton
+import com.smhsignalpro.app.ui.components.SmhField
+import com.smhsignalpro.app.ui.components.SmhButton
+import com.smhsignalpro.app.ui.components.FieldLabel
+import com.smhsignalpro.app.ui.components.Dimens
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -149,44 +156,35 @@ fun CoinScreen(g: AppGraph, symbol: String, onBack: () -> Unit, onOpenPro: (Stri
         }
     }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().height(52.dp).padding(end = Dimens.screen), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack, modifier = Modifier.testTag("back")) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Smh.ink) }
-            Text("${symbol.removeSuffix("USDT")}/USDT", color = Smh.ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.weight(1f))
-            Text("${settings.iv} · ${tf.label}", color = Smh.mute, fontSize = 12.sp)
+            Text("${symbol.removeSuffix("USDT")}/USDT", color = Smh.ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text("${settings.iv} · ${tf.label}", color = Smh.mute, fontSize = 12.sp, maxLines = 1)
         }
         BannerAd(g.ads, AdIds.bannerChart)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+        Column(Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = Dimens.screen)) {
             if (view == null) {
                 Spacer(Modifier.height(24.dp))
                 Text("Loading $symbol…", color = Smh.mute)
                 Spacer(Modifier.height(12.dp))
-                OutlinedButton(onClick = { onOpenPro(symbol) }, shape = RoundedCornerShape(12.dp), modifier = Modifier.testTag("openPro")) {
-                    Text("Pro chart & draw", color = Smh.blue2, fontWeight = FontWeight.SemiBold)
-                }
+                SmhOutlineButton("Pro chart & draw", { onOpenPro(symbol) }, Modifier.fillMaxWidth().testTag("openPro"))
             } else {
             CallHeader(view, candles.lastOrNull()?.c ?: view.ind.last)
             Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Button(
-                    onClick = { if (activity != null) g.ads.showRewarded(activity) { startSim() } else startSim() },
-                    enabled = !running,
-                    colors = ButtonDefaults.buttonColors(containerColor = Smh.blue),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.height(46.dp).testTag("simulate"),
-                ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (running) "Simulating…" else if (sim == null) "Simulate 20 runs" else "Simulate again", fontWeight = FontWeight.SemiBold)
-                }
-                Spacer(Modifier.width(10.dp))
+            SmhButton(
+                if (running) "Simulating…" else if (sim == null) "Simulate 20 runs" else "Simulate again",
+                { if (activity != null) g.ads.showRewarded(activity) { startSim() } else startSim() },
+                Modifier.fillMaxWidth().testTag("simulate"), enabled = !running,
+                icon = { Icon(Icons.Filled.PlayArrow, contentDescription = null); Spacer(Modifier.width(6.dp)) },
+            )
+            run {
                 val r = sim
                 val done = if (running) progress.value.toInt().coerceAtMost(20) else if (r != null) 20 else 0
                 val ups = r?.paths?.take(done)?.count { it[tf.horizon] > it[0] } ?: 0
                 Text(
                     if (r == null) "Watch a short ad, then see 20 possible futures" else "Run ${minOf(done + if (running) 1 else 0, 20)}/20 · $ups up · ${done - ups} down",
-                    color = Smh.mute, fontSize = 12.sp,
+                    color = Smh.mute, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp),
                 )
             }
             Spacer(Modifier.height(10.dp))
@@ -239,9 +237,9 @@ fun CoinScreen(g: AppGraph, symbol: String, onBack: () -> Unit, onOpenPro: (Stri
 @Composable
 private fun CallHeader(v: CoinView, price: Double) {
     val d = v.decision
-    Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
         Column(Modifier.weight(1f)) {
-            Text(Fmt.price(price), color = Smh.amber, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(Fmt.price(price), color = Smh.amber, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             val chg = v.tick?.changePct
             val fr = v.funding
             Text(
@@ -256,28 +254,26 @@ private fun CallHeader(v: CoinView, price: Double) {
                 color = Smh.mute, fontSize = 12.sp,
             )
         }
-        Column(horizontalAlignment = Alignment.End) {
-            Text(d.dir ?: "No edge", color = Smh.dir(d.dir), fontSize = if (d.dir != null) 44.sp else 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("call"))
-            val cal = d.cal
-            Text(
-                if (cal != null) "${Fmt.fixed(cal.wr, 0)}% backtest · ${cal.n} trades · conviction ${d.conv}" else "${Fmt.fixed(v.upP, 0)}% model chance up",
-                color = Smh.mute, fontSize = 12.sp,
-            )
-        }
+        Spacer(Modifier.width(Dimens.gap))
+        Text(d.dir ?: "No edge", color = Smh.dir(d.dir), fontSize = if (d.dir != null) 44.sp else 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.testTag("call"))
     }
+    val cal = d.cal
+    Text(
+        if (cal != null) "${Fmt.fixed(cal.wr, 0)}% backtest · ${cal.n} trades · conviction ${d.conv}" else "${Fmt.fixed(v.upP, 0)}% model chance up",
+        color = Smh.mute, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+    )
 }
 
 @Composable
 private fun ProActions(g: AppGraph, v: CoinView, s: Settings, onOpenPro: (String) -> Unit) {
     var msg by remember(v.symbol) { mutableStateOf<String?>(null) }
     val account by g.paper.account.collectAsStateWithLifecycle()
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        OutlinedButton(onClick = { onOpenPro(v.symbol) }, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f).testTag("openPro")) {
-            Text("Pro chart & draw", color = Smh.blue2, fontWeight = FontWeight.SemiBold)
-        }
+    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gap), modifier = Modifier.fillMaxWidth()) {
+        SmhOutlineButton("Pro chart & draw", { onOpenPro(v.symbol) }, Modifier.weight(1f).testTag("openPro"))
         val dir = v.decision.dir
         if (dir != null) {
-            OutlinedButton(
+            SmhOutlineButton(
+                "Paper trade $dir",
                 onClick = {
                     val d = if (dir == "UP") 1 else -1
                     val e = v.candles.last().c
@@ -291,10 +287,8 @@ private fun ProActions(g: AppGraph, v: CoinView, s: Settings, onOpenPro: (String
                         is Paper.Result.Error -> r.message
                     }
                 },
-                shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f).testTag("paperSignal"),
-            ) {
-                Text("Paper trade $dir", color = Smh.dir(dir), fontWeight = FontWeight.SemiBold)
-            }
+                modifier = Modifier.weight(1f).testTag("paperSignal"), color = Smh.dir(dir),
+            )
         }
     }
     msg?.let { Text(it, color = Smh.blue2, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
@@ -302,7 +296,7 @@ private fun ProActions(g: AppGraph, v: CoinView, s: Settings, onOpenPro: (String
 
 @Composable
 private fun Legend() {
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         for ((label, color) in listOf("EMA 20" to Smh.blue2, "EMA 50" to Smh.violet, "VWAP" to Smh.cyan, "Price" to Smh.amber, "CVD" to Color.White)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(14.dp).height(3.dp).background(color, RoundedCornerShape(2.dp)))
@@ -429,7 +423,7 @@ private fun Report(v: CoinView, risk: Pair<Risk, TradePlan>?, s: Settings, onCal
     SectionTitle("Position size calculator")
     var capText by remember(s.capital) { mutableStateOf(Fmt.fixed(s.capital, 0)) }
     var riskText by remember(s.riskPct) { mutableStateOf(Fmt.fixed(s.riskPct, 1)) }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.gap)) {
         NumberField("Capital ($)", capText, Modifier.weight(1f)) { capText = it; it.toDoubleOrNull()?.takeIf { x -> x > 0 }?.let { c -> onCalc(c, s.riskPct) } }
         NumberField("Risk per trade (%)", riskText, Modifier.weight(1f)) { riskText = it; it.toDoubleOrNull()?.takeIf { x -> x > 0 && x <= 10 }?.let { rk -> onCalc(s.capital, rk) } }
     }
@@ -501,11 +495,10 @@ private fun EdgeChecks(e: Edge?, flow: FlowEdge?) {
 
 @Composable
 private fun NumberField(label: String, value: String, modifier: Modifier, onChange: (String) -> Unit) {
-    OutlinedTextField(
-        value = value, onValueChange = onChange, label = { Text(label) }, singleLine = true, modifier = modifier,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Smh.blue2, unfocusedBorderColor = Smh.line),
-    )
+    Column(modifier) {
+        FieldLabel(label)
+        SmhField(value, onChange, label, Modifier.fillMaxWidth(), number = true)
+    }
 }
 
 @Composable
@@ -542,17 +535,17 @@ private fun BacktestTab(v: CoinView, s: Settings) {
     @Composable
     fun row(name: String, x: BtSummary) {
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-            Text(name, color = Smh.ink, fontSize = 13.sp, modifier = Modifier.weight(1.4f))
-            Text("${x.n}", color = Smh.mute, fontSize = 13.sp, modifier = Modifier.weight(.6f))
-            Text(Fmt.fixed(x.wr, 1) + "%", color = if (x.wr >= s.minAcc) Smh.up else Smh.ink, fontSize = 13.sp, modifier = Modifier.weight(.9f))
-            Text("${x.tp}/${x.sl}/${x.exp}", color = Smh.mute, fontSize = 13.sp, modifier = Modifier.weight(1f))
-            Text(Fmt.fixed(x.avgR, 2), color = sc(x.avgR), fontSize = 13.sp, modifier = Modifier.weight(.7f))
-            Text(if (x.pf.isInfinite()) "∞" else Fmt.fixed(x.pf, 2), color = Smh.mute, fontSize = 13.sp, modifier = Modifier.weight(.7f))
+            Text(name, color = Smh.ink, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1.4f))
+            Text("${x.n}", color = Smh.mute, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(.6f))
+            Text(Fmt.fixed(x.wr, 1) + "%", color = if (x.wr >= s.minAcc) Smh.up else Smh.ink, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(.9f))
+            Text("${x.tp}/${x.sl}/${x.exp}", color = Smh.mute, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1f))
+            Text(Fmt.fixed(x.avgR, 2), color = sc(x.avgR), fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(.7f))
+            Text(if (x.pf.isInfinite()) "∞" else Fmt.fixed(x.pf, 2), color = Smh.mute, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(.7f))
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Smh.line))
     }
     Row(Modifier.fillMaxWidth()) {
-        for ((h, w) in listOf("Side" to 1.4f, "Trades" to .6f, "Win" to .9f, "TP/SL/Exp" to 1f, "Avg R" to .7f, "PF" to .7f)) Text(h, color = Smh.dim, fontSize = 11.sp, modifier = Modifier.weight(w))
+        for ((h, w) in listOf("Side" to 1.4f, "Trades" to .6f, "Win" to .9f, "TP/SL/Exp" to 1f, "Avg R" to .7f, "PF" to .7f)) Text(h, color = Smh.dim, fontSize = 11.sp, maxLines = 1, modifier = Modifier.weight(w))
     }
     row("All", b.all)
     row("Longs", b.longs)

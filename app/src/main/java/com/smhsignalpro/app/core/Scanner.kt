@@ -402,6 +402,22 @@ class Scanner(
         }
     }
 
+    /** Test hook (UI screenshots without network): loads candles as if a scan had fetched them. */
+    suspend fun loadForTest(data: Map<String, List<Candle>>) {
+        val t = tf
+        mutex.withLock {
+            for ((s, k) in data) {
+                val c = coins.getOrPut(s) { Coin(s) }
+                val bt = Backtest.run(k, t.horizon, _settings.value.plan)
+                c.candles = k; c.ind = Indicators.compute(k); c.bt = bt; c.edgeBase = edgeBaseOf(s, bt, t.horizon); c.htf = 0.3
+                px[s] = k.last().c
+            }
+        }
+        universe = data.keys.toList()
+        rescore(false)
+        _state.update { it.copy(loadedOnce = true, error = null) }
+    }
+
     private fun edgeBaseOf(symbol: String, bt: BacktestResult, horizon: Int): EdgeBase? = try {
         EdgeModel.base(bt, horizon)
     } catch (e: RuntimeException) {

@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,6 +49,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import com.smhsignalpro.app.ui.components.SmhField
+import com.smhsignalpro.app.ui.components.SmhButton
+import com.smhsignalpro.app.ui.components.Segmented
+import com.smhsignalpro.app.ui.components.Dimens
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -218,18 +223,16 @@ fun ProChartScreen(g: AppGraph, symbol: String, onBack: () -> Unit) {
     }
     LaunchedEffect(ready, tool) { if (ready) js("SMH.setTool('$tool')") }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize().imePadding()) {
+        Row(Modifier.fillMaxWidth().height(52.dp).padding(end = Dimens.screen), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack, modifier = Modifier.testTag("proBack")) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Smh.ink) }
-            Text("${symbol.removeSuffix("USDT")}/USDT", color = Smh.ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text("${symbol.removeSuffix("USDT")}/USDT", color = Smh.ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             Spacer(Modifier.width(10.dp))
-            Text(if (price > 0) Fmt.price(price) else "…", color = Smh.amber, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("proPrice"))
+            Text(if (price > 0) Fmt.price(price) else "…", color = Smh.amber, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.testTag("proPrice"))
             Spacer(Modifier.weight(1f))
             if (ready) Text("Live", color = Smh.up, fontSize = 11.sp, modifier = Modifier.testTag("chartReady"))
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (x in ChartJson.TIMEFRAMES) Chip(x, tf == x, "tf_$x") { tf = x }
-        }
+        Segmented(ChartJson.TIMEFRAMES, tf, { it }, { tf = it }, Modifier.fillMaxWidth().padding(horizontal = Dimens.screen), tagPrefix = "tf", height = 40.dp)
         Box(Modifier.fillMaxWidth().weight(1f).heightIn(min = 240.dp).padding(top = 4.dp)) {
             AndroidView(
                 modifier = Modifier.fillMaxSize().testTag("proChart"),
@@ -258,7 +261,7 @@ fun ProChartScreen(g: AppGraph, symbol: String, onBack: () -> Unit) {
             )
             error?.let { Text(it, color = Smh.down, fontSize = 13.sp, modifier = Modifier.align(Alignment.Center).padding(16.dp)) }
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Dimens.screen, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for ((k, label) in TOOLS) Chip(label, tool == k, "tool_$k") { tool = if (tool == k && k != "none") "none" else k }
             Chip("Clear", false, "tool_clear") { confirmClear = true }
             Spacer(Modifier.width(6.dp))
@@ -273,7 +276,7 @@ fun ProChartScreen(g: AppGraph, symbol: String, onBack: () -> Unit) {
                     "erase" -> "Tap a drawing to delete it"
                     else -> "Drag on the chart to draw"
                 },
-                color = Smh.blue2, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp),
+                color = Smh.blue2, fontSize = 12.sp, modifier = Modifier.padding(horizontal = Dimens.screen),
             )
         }
         PaperPanel(g, symbol, price, cross, candles, account)
@@ -317,34 +320,22 @@ private fun PaperPanel(g: AppGraph, symbol: String, price: Double, cross: Double
         }
     }
     Column(
-        Modifier.fillMaxWidth().heightIn(max = 300.dp).background(Smh.panel).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().heightIn(max = 300.dp).background(Smh.panel).verticalScroll(rememberScrollState()).padding(horizontal = Dimens.screen, vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Paper trading", color = Smh.ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-            Spacer(Modifier.weight(1f))
-            Text("Balance $${Fmt.fixed(account.cash, 2)}", color = Smh.mute, fontSize = 12.sp)
+            Text("Paper trading", color = Smh.ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            Text("Balance $${Fmt.fixed(account.cash, 2)}", color = Smh.mute, fontSize = 12.sp, maxLines = 1)
         }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
-            OutlinedTextField(
-                value = amount, onValueChange = { amount = it.filter { ch -> ch.isDigit() || ch == '.' }.take(12) }, singleLine = true,
-                label = { Text("Amount ($)") }, modifier = Modifier.width(130.dp).testTag("paperAmount"),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Smh.blue2, unfocusedBorderColor = Smh.line),
-            )
-            Spacer(Modifier.width(8.dp))
-            Button(onClick = { trade(1) }, enabled = price > 0, colors = ButtonDefaults.buttonColors(containerColor = Smh.up, contentColor = Smh.bg), shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f).height(48.dp).testTag("paperBuy")) {
-                Text("BUY", fontWeight = FontWeight.Bold)
-            }
-            Spacer(Modifier.width(8.dp))
-            Button(onClick = { trade(-1) }, enabled = price > 0, colors = ButtonDefaults.buttonColors(containerColor = Smh.down, contentColor = Smh.bg), shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f).height(48.dp).testTag("paperSell")) {
-                Text("SELL", fontWeight = FontWeight.Bold)
-            }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Dimens.gap), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            SmhField(amount, { amount = it.filter { ch -> ch.isDigit() || ch == '.' }.take(12) }, "Amount", Modifier.weight(1.1f).testTag("paperAmount"), number = true, prefix = "$")
+            SmhButton("BUY", { trade(1) }, Modifier.weight(1f).testTag("paperBuy"), color = Smh.up, content = Smh.bg, enabled = price > 0)
+            SmhButton("SELL", { trade(-1) }, Modifier.weight(1f).testTag("paperSell"), color = Smh.down, content = Smh.bg, enabled = price > 0)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = auto, onCheckedChange = { auto = it }, colors = CheckboxDefaults.colors(checkedColor = Smh.blue), modifier = Modifier.testTag("paperAutoTpSl"))
             Text(
                 if (atr > 0) "Auto TP/SL (${plan.title}: TP ${Fmt.fixed(plan.tp, 0)} ATR, SL ${Fmt.fixed(plan.sl, 1)} ATR)" else "Auto TP/SL (waiting for candles)",
-                color = Smh.mute, fontSize = 12.sp,
+                color = Smh.mute, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
         }
         if (cross > 0) Text("Crosshair ${Fmt.price(cross)}", color = Smh.dim, fontSize = 11.sp)
@@ -356,7 +347,7 @@ private fun PaperPanel(g: AppGraph, symbol: String, price: Double, cross: Double
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("${if (p.side > 0) "LONG" else "SHORT"} $${Fmt.fixed(p.usd, 0)} @ ${Fmt.price(p.entry)}", color = Smh.ink, fontSize = 13.sp)
+                    Text("${if (p.side > 0) "LONG" else "SHORT"} $${Fmt.fixed(p.usd, 0)} @ ${Fmt.price(p.entry)}", color = Smh.ink, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(listOfNotNull(p.tp?.let { "TP ${Fmt.price(it)}" }, p.sl?.let { "SL ${Fmt.price(it)}" }).joinToString(" · ").ifEmpty { "no TP/SL" }, color = Smh.mute, fontSize = 11.sp)
                 }
                 Text((if (pnl >= 0) "+" else "−") + "$" + Fmt.fixed(Math.abs(pnl), 2), color = if (pnl >= 0) Smh.up else Smh.down, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)

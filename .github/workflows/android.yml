@@ -111,6 +111,8 @@ jobs:
     name: Emulator UI tests
     runs-on: ubuntu-latest
     timeout-minutes: 50
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v5
 
@@ -140,6 +142,7 @@ jobs:
           api-level: 30
           target: aosp_atd
           arch: x86_64
+          profile: Nexus 5
           cores: 3
           emulator-boot-timeout: 900
           disable-animations: true
@@ -150,6 +153,17 @@ jobs:
       - name: Report errors
         if: always()
         run: python3 tools/ci/annotate.py
+
+      - name: Publish screenshots to the ui-shots branch
+        if: always() && github.ref == 'refs/heads/main'
+        run: |
+          mkdir -p /tmp/shots
+          find app/build/outputs -name "*.png" -path "*shots*" -exec cp {} /tmp/shots/ \;
+          n=$(ls /tmp/shots | wc -l); echo "::notice::$n screenshots captured"
+          [ "$n" -gt 0 ] || exit 0
+          cd /tmp/shots
+          git init -q -b ui-shots && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "UI screenshots ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ui-shots
 
       - uses: actions/upload-artifact@v5
         if: always()
