@@ -78,4 +78,14 @@ class ParseTest {
         assertEquals("2026", req.getString("endyear"))
         assertEquals("%5B%22BTCUSDT%22%2C%22ETHUSDT%22%5D", Parse.symbolsParam(listOf("BTCUSDT", "ETHUSDT")))
     }
+
+    @Test
+    fun klineEvent() {
+        val c = Parse.klineEvent("""{"e":"kline","E":1,"s":"BTCUSDT","k":{"t":1700000000000,"T":1700000059999,"s":"BTCUSDT","i":"1m","o":"1.0","c":"1.5","h":"2.0","l":"0.5","v":"100","n":5,"x":false,"q":"150","V":"60","Q":"90"}}""")!!
+        assertEquals(1700000000000, c.t)
+        assertEquals(1.5, c.c, 0.0); assertEquals(2.0, c.h, 0.0); assertEquals(60.0, c.tb, 0.0); assertEquals(150.0, c.qv, 0.0)
+        assertNull(Parse.klineEvent("""{"result":null,"id":1}"""))
+        assertNull(Parse.klineEvent("not json"))
+        assertNull(Parse.klineEvent("""{"k":{"t":1,"o":"x"}}"""))
+    }
 }

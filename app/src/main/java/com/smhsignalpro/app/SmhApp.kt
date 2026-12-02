@@ -21,6 +21,7 @@ import com.smhsignalpro.app.data.Api
 import com.smhsignalpro.app.data.Hist
 import com.smhsignalpro.app.data.Logs
 import com.smhsignalpro.app.data.Net
+import com.smhsignalpro.app.data.PaperBook
 import com.smhsignalpro.app.data.PrefsKeyValue
 import com.smhsignalpro.app.data.Store
 import kotlinx.coroutines.CoroutineScope
@@ -49,7 +50,9 @@ class AppGraph(app: Application) {
     val net = Net()
     val store = Store(PrefsKeyValue(app))
     val ads = Ads(app, scope, logs)
-    val scanner = Scanner(Api(net), net.client, store, logs, scope, onNewSignal = { Notifier.signal(app, it) })
+    val api = Api(net)
+    val paper = PaperBook(store.kv)
+    val scanner = Scanner(api, net.client, store, logs, scope, onNewSignal = { Notifier.signal(app, it) }, paper = paper)
 }
 
 val Context.graph: AppGraph get() = (applicationContext as SmhApp).graph

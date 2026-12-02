@@ -8,8 +8,19 @@ import org.junit.Test
 class StoreTest {
     @Test
     fun settingsRoundTrip() {
-        val s = Settings(iv = "1h", topN = 80, minAcc = 75, plan = Plan.TREND_RIDER, autoScan = false, alerts = true, liveStreams = false, capital = 2500.5, riskPct = 2.0)
+        val s = Settings(iv = "1h", topN = 80, minAcc = 75, plan = Plan.TREND_RIDER, autoScan = false, alerts = true, liveStreams = false, capital = 2500.5, riskPct = 2.0, autoPaper = true)
         assertEquals(s, Settings.fromJson(s.toJson()))
+    }
+
+    @Test
+    fun drawingsPerCoin() {
+        val st = Store(MemoryKeyValue())
+        assertEquals("[]", st.loadDrawings("BTCUSDT"))
+        st.saveDrawings("BTCUSDT", "[{\"type\":\"hline\"}]")
+        assertEquals("[{\"type\":\"hline\"}]", st.loadDrawings("BTCUSDT"))
+        assertEquals("[]", st.loadDrawings("ETHUSDT"))
+        st.saveDrawings("BTCUSDT", "[]")
+        assertEquals("[]", st.loadDrawings("BTCUSDT"))
     }
 
     @Test

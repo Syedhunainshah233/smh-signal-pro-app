@@ -35,11 +35,13 @@ data class Settings(
     val liveStreams: Boolean = true,
     val capital: Double = 1000.0,
     val riskPct: Double = 1.0,
+    /** Open a paper trade automatically for every new signal (v1.2). */
+    val autoPaper: Boolean = false,
 ) {
     fun toJson(): String = JSONObject()
         .put("iv", iv).put("topN", topN).put("minAcc", minAcc).put("plan", plan.key)
         .put("autoScan", autoScan).put("alerts", alerts).put("liveStreams", liveStreams)
-        .put("capital", capital).put("riskPct", riskPct).toString()
+        .put("capital", capital).put("riskPct", riskPct).put("autoPaper", autoPaper).toString()
 
     companion object {
         val TIMEFRAMES = listOf("1m", "5m", "15m", "1h", "4h")
@@ -61,6 +63,7 @@ data class Settings(
                     liveStreams = o.optBoolean("liveStreams", d.liveStreams),
                     capital = o.optDouble("capital", d.capital).takeIf { it.isFinite() && it > 0 } ?: d.capital,
                     riskPct = o.optDouble("riskPct", d.riskPct).takeIf { it.isFinite() && it > 0 && it <= 10 } ?: d.riskPct,
+                    autoPaper = o.optBoolean("autoPaper", d.autoPaper),
                 )
             } catch (e: org.json.JSONException) {
                 Settings()
@@ -106,7 +109,11 @@ data class Hist(
 
 data class CpiCache(val json: String, val at: Long)
 
-class Store(private val kv: KeyValue) {
+class Store(val kv: KeyValue) {
+    /** Chart drawings per coin (JSON array written by the Pro chart). */
+    fun loadDrawings(symbol: String): String = kv.get("draw.$symbol") ?: "[]"
+    fun saveDrawings(symbol: String, json: String) = kv.put("draw.$symbol", if (json == "[]") null else json)
+
     fun loadSettings(): Settings = Settings.fromJson(kv.get("settings"))
     fun saveSettings(s: Settings) = kv.put("settings", s.toJson())
 

@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -63,6 +64,8 @@ import com.smhsignalpro.app.ui.components.LogoMark
 import com.smhsignalpro.app.ui.screens.CoinScreen
 import com.smhsignalpro.app.ui.screens.HomeScreen
 import com.smhsignalpro.app.ui.screens.LogsScreen
+import com.smhsignalpro.app.ui.screens.PaperScreen
+import com.smhsignalpro.app.ui.screens.ProChartScreen
 import com.smhsignalpro.app.ui.screens.SettingsScreen
 import com.smhsignalpro.app.ui.screens.TrackScreen
 import com.smhsignalpro.app.ui.theme.Smh
@@ -156,8 +159,9 @@ private data class Tab(val route: String, val label: String, val icon: ImageVect
 
 private val TABS = listOf(
     Tab("home", "Signals", Icons.Filled.Home),
-    Tab("track", "Track record", Icons.AutoMirrored.Filled.List),
-    Tab("logs", "Live logs", Icons.Filled.Info),
+    Tab("paper", "Paper", Icons.Filled.ShoppingCart),
+    Tab("track", "Track", Icons.AutoMirrored.Filled.List),
+    Tab("logs", "Logs", Icons.Filled.Info),
     Tab("settings", "Settings", Icons.Filled.Settings),
 )
 
@@ -217,8 +221,18 @@ private fun AppRoot(pendingSymbol: String?, consumed: () -> Unit) {
                 popExitTransition = { slideOutHorizontally(tween(220)) { it / 3 } + fadeOut(tween(220)) },
             ) { back ->
                 val symbol = back.arguments?.getString("symbol") ?: return@composable
-                CoinScreen(g, symbol, onBack = { nav.popBackStack() })
+                CoinScreen(g, symbol, onBack = { nav.popBackStack() }, onOpenPro = { s -> g.ads.onUserAction(activity); nav.navigate("pro/$s") { launchSingleTop = true } })
             }
+            composable(
+                "pro/{symbol}",
+                arguments = listOf(navArgument("symbol") { type = NavType.StringType }),
+                enterTransition = { slideInHorizontally(tween(260)) { it / 3 } + fadeIn(tween(260)) },
+                popExitTransition = { slideOutHorizontally(tween(220)) { it / 3 } + fadeOut(tween(220)) },
+            ) { back ->
+                val symbol = back.arguments?.getString("symbol") ?: return@composable
+                ProChartScreen(g, symbol, onBack = { nav.popBackStack() })
+            }
+            composable("paper") { PaperScreen(g, onOpenPro = { s -> g.ads.onUserAction(activity); nav.navigate("pro/$s") { launchSingleTop = true } }) }
             composable("track") { TrackScreen(g) }
             composable("logs") { LogsScreen(g) }
             composable("settings") { SettingsScreen(g) }

@@ -36,6 +36,13 @@ jobs:
           python tools/mirror/cpi_gen.py
           git diff --exit-code --stat app/src/test/resources || { echo "::error::Mirror fixtures differ from the original engine output"; exit 1; }
 
+      - name: Pro chart tests (mirror of the engine's EMA/VWAP + headless Chrome)
+        run: |
+          node tools/chart-test/test.js | tee chart-mirror.txt
+          pip install -q playwright
+          python tools/chart-test/browser_test.py | tee chart-browser.txt
+          echo "::notice::$(cat chart-mirror.txt) | $(tail -1 chart-browser.txt)"
+
       - uses: android-actions/setup-android@v3
         with:
           packages: "platforms;android-36 build-tools;36.0.0 platform-tools"

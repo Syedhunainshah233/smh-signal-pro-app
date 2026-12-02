@@ -34,6 +34,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -65,6 +66,7 @@ import com.smhsignalpro.app.ads.AdIds
 import com.smhsignalpro.app.ads.BannerAd
 import com.smhsignalpro.app.core.CoinView
 import com.smhsignalpro.app.core.Timeframe
+import com.smhsignalpro.app.data.Paper
 import com.smhsignalpro.app.data.Settings
 import com.smhsignalpro.app.engine.BtSummary
 import com.smhsignalpro.app.engine.Edge
@@ -94,7 +96,7 @@ import kotlinx.coroutines.withContext
 private class SimResult(val paths: List<DoubleArray>, val upPct: Double, val median: Double, val p20: Double, val p80: Double, val start: Double)
 
 @Composable
-fun CoinScreen(g: AppGraph, symbol: String, onBack: () -> Unit) {
+fun CoinScreen(g: AppGraph, symbol: String, onBack: () -> Unit, onOpenPro: (String) -> Unit = {}) {
     val st by g.scanner.state.collectAsStateWithLifecycle()
     val settings by g.scanner.settings.collectAsStateWithLifecycle()
     val live by g.scanner.live.collectAsStateWithLifecycle()
@@ -196,6 +198,7 @@ fun CoinScreen(g: AppGraph, symbol: String, onBack: () -> Unit) {
                 patternBullish = view.pattern.score >= 0,
             )
             Legend()
+            ProActions(g, view, settings, onOpenPro)
             val r = sim
             if (r != null && !running) {
                 val isUp = r.upPct >= 50
@@ -258,6 +261,39 @@ private fun CallHeader(v: CoinView, price: Double) {
             )
         }
     }
+}
+
+@Composable
+private fun ProActions(g: AppGraph, v: CoinView, s: Settings, onOpenPro: (String) -> Unit) {
+    var msg by remember(v.symbol) { mutableStateOf<String?>(null) }
+    val account by g.paper.account.collectAsStateWithLifecycle()
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = { onOpenPro(v.symbol) }, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f).testTag("openPro")) {
+            Text("Pro chart & draw", color = Smh.blue2, fontWeight = FontWeight.SemiBold)
+        }
+        val dir = v.decision.dir
+        if (dir != null) {
+            OutlinedButton(
+                onClick = {
+                    val d = if (dir == "UP") 1 else -1
+                    val e = v.candles.last().c
+                    val a = v.ind.atr
+                    val sl = e - d * s.plan.sl * a
+                    val tp = e + d * s.plan.tp * a
+                    val eq = Paper.stats(account, mapOf(v.symbol to e)).equity
+                    val usd = Paper.sizeForRisk(eq, account.cash, s.riskPct, e, sl)
+                    msg = when (val r = g.paper.open(v.symbol, d, usd, e, sl, tp, "signal")) {
+                        is Paper.Result.Ok -> "Paper $dir opened: $${Fmt.fixed(usd, 0)} (risk ${Fmt.fixed(s.riskPct, 1)}%). See the Paper tab."
+                        is Paper.Result.Error -> r.message
+                    }
+                },
+                shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f).testTag("paperSignal"),
+            ) {
+                Text("Paper trade $dir", color = Smh.dir(dir), fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+    msg?.let { Text(it, color = Smh.blue2, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
 }
 
 @Composable

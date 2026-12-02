@@ -89,9 +89,10 @@ fun SettingsScreen(g: AppGraph) {
         TextButton(onClick = { open(SITE + "terms.html") }) { Text("Terms of use", color = Smh.blue2) }
         TextButton(onClick = { open(SITE + "disclaimer.html") }) { Text("Risk disclaimer", color = Smh.blue2) }
         TextButton(onClick = { open("mailto:syedhunainshah120@gmail.com") }) { Text("Contact support", color = Smh.blue2) }
+        TextButton(onClick = { open("https://www.tradingview.com/") }) { Text("Charts by TradingView Lightweight Charts™", color = Smh.blue2) }
         HorizontalDivider(color = Smh.line, modifier = Modifier.padding(vertical = 10.dp))
         Text(
-            "SMH Signal Pro ${BuildConfig.VERSION_NAME} · free with ads. Market data from Binance public APIs, CPI from the US BLS, sentiment from alternative.me, on-chain from blockchain.info. Signals are estimates, not financial advice.",
+            "SMH Signal Pro ${BuildConfig.VERSION_NAME} · free with ads. Market data from Binance public APIs, CPI from the US BLS, sentiment from alternative.me, on-chain from blockchain.info. Pro chart: TradingView Lightweight Charts™, Copyright (c) 2026 TradingView, Inc., Apache License 2.0. Paper trading uses virtual money. Signals are estimates, not financial advice.",
             color = Smh.mute, fontSize = 12.sp, modifier = Modifier.padding(bottom = 24.dp),
         )
     }

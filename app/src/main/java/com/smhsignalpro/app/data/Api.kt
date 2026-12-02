@@ -56,6 +56,16 @@ object Parse {
         .sortedByDescending { it.quoteVolume }
         .take(topN)
 
+    /** One kline websocket event ({"e":"kline","k":{...}}), or null when the message is not a kline. */
+    fun klineEvent(body: String): Candle? = try {
+        val k = JSONObject(body).optJSONObject("k")
+        k?.let { Candle(it.getLong("t"), it.getString("o").toDouble(), it.getString("h").toDouble(), it.getString("l").toDouble(), it.getString("c").toDouble(), it.getString("v").toDouble(), it.getString("q").toDouble(), it.getString("V").toDouble()) }
+    } catch (e: org.json.JSONException) {
+        null
+    } catch (e: NumberFormatException) {
+        null
+    }
+
     fun klines(body: String): List<Candle> {
         val a = JSONArray(body)
         val out = ArrayList<Candle>(a.length())

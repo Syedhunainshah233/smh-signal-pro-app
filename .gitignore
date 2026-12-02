@@ -13,3 +13,4 @@ keystore.properties
 google-services.json
 *.log
 __pycache__/
+tools/chart-test/out/

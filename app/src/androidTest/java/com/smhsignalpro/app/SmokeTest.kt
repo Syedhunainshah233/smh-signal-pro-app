@@ -2,6 +2,7 @@ package com.smhsignalpro.app
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -28,6 +29,10 @@ class SmokeTest {
         waitForHome()
         rule.onNodeWithTag("coinList").assertIsDisplayed()
         rule.onNodeWithTag("search").assertIsDisplayed()
+
+        rule.onNodeWithTag("tab_paper").performClick()
+        rule.waitUntilExactlyOneExists(hasText("Paper trading"), 5_000)
+        rule.onNodeWithTag("paperEquity").assertIsDisplayed()
 
         rule.onNodeWithTag("tab_track").performClick()
         rule.waitUntilExactlyOneExists(hasText("Live track record"), 5_000)
@@ -78,5 +83,30 @@ class SmokeTest {
         rule.onNodeWithTag("tab_Report").performClick()
         rule.onNodeWithTag("back").performClick()
         rule.waitUntilExactlyOneExists(hasTestTag("coinList"), 5_000)
+    }
+
+    @Test
+    fun proChartDrawAndPaperTrade() {
+        waitForHome()
+        rule.onNodeWithTag("tab_paper").performClick()
+        rule.onNodeWithTag("paperReset").performClick()
+        rule.onNodeWithTag("reset_10000").performClick()
+        rule.waitUntilExactlyOneExists(hasText("Open positions (0)"), 5_000)
+        rule.onNodeWithTag("tab_home").performClick()
+        val loaded = runCatching { rule.waitUntilAtLeastOneExists(hasTestTag("coin_BTCUSDT"), 60_000); true }.getOrDefault(false)
+        println("Pro chart test: " + if (loaded) "market loaded" else "market did not load, skipped")
+        if (!loaded) return
+        rule.onNodeWithTag("coin_BTCUSDT").performClick()
+        rule.waitUntilExactlyOneExists(hasTestTag("openPro"), 10_000)
+        rule.onNodeWithTag("openPro").performClick()
+        rule.waitUntilExactlyOneExists(hasTestTag("chartReady"), 30_000)
+        for (t in listOf("tf_1h", "tool_trend", "tool_none", "ind_ema", "ind_ema", "tf_15m")) rule.onNodeWithTag(t).performClick()
+        rule.waitUntil(30_000) { runCatching { rule.onNodeWithTag("paperBuy").assertIsEnabled(); true }.getOrDefault(false) }
+        rule.onNodeWithTag("paperBuy").performClick()
+        rule.waitUntilExactlyOneExists(hasText("Bought", substring = true), 5_000)
+        rule.onNodeWithTag("proBack").performClick()
+        rule.onNodeWithTag("back").performClick()
+        rule.onNodeWithTag("tab_paper").performClick()
+        rule.waitUntilExactlyOneExists(hasText("Open positions (1)"), 5_000)
     }
 }

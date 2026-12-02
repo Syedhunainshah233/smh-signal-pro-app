@@ -8,6 +8,8 @@ import com.smhsignalpro.app.data.Hist
 import com.smhsignalpro.app.data.LiveSocket
 import com.smhsignalpro.app.data.LogKind
 import com.smhsignalpro.app.data.Logs
+import com.smhsignalpro.app.data.Paper
+import com.smhsignalpro.app.data.PaperBook
 import com.smhsignalpro.app.data.Parse
 import com.smhsignalpro.app.data.Settings
 import com.smhsignalpro.app.data.Store
@@ -129,7 +131,11 @@ class Scanner(
     private val scope: CoroutineScope,
     private val onNewSignal: (Hist) -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis,
+    private val paper: PaperBook? = null,
 ) {
+    /** Public so the Pro chart can open its own streams with the same client. */
+    val httpClient: OkHttpClient get() = http
+
     private class Coin(val symbol: String) {
         var candles: List<Candle> = emptyList()
         var ind: Ind? = null
@@ -343,6 +349,7 @@ class Scanner(
                                     c.candles = merged; c.ind = ind; c.bt = bt; c.edgeBase = eb
                                 }
                                 px[s] = merged.last().c
+                                paper?.onCandles(s, merged.takeLast(200), t.candleMs)
                                 ok.incrementAndGet()
                             } catch (e: CancellationException) {
                                 throw e
@@ -563,9 +570,26 @@ class Scanner(
         _history.update { (listOf(h) + it).take(150) }
         store.saveHistory(_history.value)
         if (s.alerts) onNewSignal(h)
+        if (s.autoPaper && paper != null && !paper.hasOpen(v.symbol)) {
+            val acc = paper.account.value
+            val equity = Paper.stats(acc, px).equity
+            val usd = Paper.sizeForRisk(equity, acc.cash, s.riskPct, h.entry, h.sl)
+            when (val r = paper.open(v.symbol, d, usd, h.entry, h.sl, h.tp, "auto")) {
+                is Paper.Result.Ok -> logs.add(LogKind.SIG, "Paper trade opened: ${v.symbol} ${h.dir} $${Fmt.fixed(usd, 0)} (risk ${Fmt.fixed(s.riskPct, 1)}% of paper equity)")
+                is Paper.Result.Error -> logs.add(LogKind.ERR, "Paper trade skipped for ${v.symbol}: ${r.message}")
+            }
+        }
+    }
+
+    private fun trackPaper() {
+        val p = paper ?: return
+        for (t in p.onPrices(HashMap(px))) {
+            logs.add(if (t.win) LogKind.SIG else LogKind.ERR, "Paper ${t.reason}: ${t.pos.symbol} ${if (t.pos.side > 0) "LONG" else "SHORT"} closed at ${Fmt.price(t.exit)}, P&L ${if (t.pnl >= 0) "+" else "−"}$${Fmt.fixed(Math.abs(t.pnl), 2)}")
+        }
     }
 
     private fun trackOutcomes() {
+        trackPaper()
         val now = clock()
         var changed = false
         val next = _history.value.map { h ->
@@ -844,7 +868,7 @@ class Scanner(
                 scope.launch {
                     mutex.withLock {
                         coins[symbol]?.let { c ->
-                            c.candles = mergeCandles(c.candles, listOf(row), 1000)
+                            c.candles = mergeCandles(c.candles, listOf(row), HISTORY)
                             c.ind = Indicators.compute(c.candles)
                         }
                     }
