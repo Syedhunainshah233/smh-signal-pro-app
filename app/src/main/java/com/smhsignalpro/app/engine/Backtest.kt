@@ -36,17 +36,17 @@ class BacktestResult(
     val spanEnd: Long,
 ) {
     /** The trades [calib] summarises. */
-    fun calibTrades(dir: Int, strength: Double): List<Trade> {
+    fun calibTrades(dir: Int, strength: Double, minBucket: Int = 8): List<Trade> {
         val side = trades.filter { it.dir == dir }
         val strong = side.filter { it.sc >= strength * .8 }
-        return if (strong.size >= 8) strong else side
+        return if (strong.size >= minBucket) strong else side
     }
 
     /** Win rate of past trades on this side, narrowed to similar strength when 8+ exist. */
-    fun calib(dir: Int, strength: Double): BtSummary {
+    fun calib(dir: Int, strength: Double, minBucket: Int = 8): BtSummary {
         val side = trades.filter { it.dir == dir }
         val strong = side.filter { it.sc >= strength * .8 }
-        return if (strong.size >= 8) Backtest.summarize(strong).copy(bucket = true) else Backtest.summarize(side).copy(bucket = false)
+        return if (strong.size >= minBucket) Backtest.summarize(strong).copy(bucket = true) else Backtest.summarize(side).copy(bucket = false)
     }
 }
 

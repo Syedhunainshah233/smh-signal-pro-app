@@ -31,9 +31,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,6 +41,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -157,6 +161,34 @@ private fun IntroSplash() {
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
 
+/** Bottom navigation with a round highlight that never touches the screen edges. */
+@Composable
+private fun BottomBar(route: String?, onSelect: (Tab) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(Smh.panel).navigationBarsPadding().height(64.dp).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        for (t in TABS) {
+            val on = route == t.route
+            val bg by androidx.compose.animation.animateColorAsState(if (on) Smh.blue else Color.Transparent, androidx.compose.animation.core.tween(200), label = "tab")
+            Column(
+                Modifier.weight(1f).fillMaxHeight().clickable(
+                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                    indication = androidx.compose.material3.ripple(bounded = false, radius = 28.dp),
+                ) { onSelect(t) }.testTag("tab_${t.route}"),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Box(Modifier.size(36.dp).background(bg, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(t.icon, contentDescription = t.label, tint = if (on) Color.White else Smh.mute, modifier = Modifier.size(22.dp))
+                }
+                Spacer(Modifier.height(2.dp))
+                Text(t.label, fontSize = 11.sp, color = if (on) Smh.ink else Smh.mute, maxLines = 1, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+            }
+        }
+    }
+}
+
 private val TABS = listOf(
     Tab("home", "Signals", Icons.Filled.Home),
     Tab("paper", "Paper", Icons.Filled.ShoppingCart),
@@ -181,24 +213,10 @@ private fun AppRoot(pendingSymbol: String?, consumed: () -> Unit) {
         containerColor = Smh.bg,
         bottomBar = {
             if (route in TABS.map { it.route }) {
-                NavigationBar(containerColor = Smh.panel, tonalElevation = 0.dp) {
-                    for (t in TABS) {
-                        NavigationBarItem(
-                            selected = route == t.route,
-                            onClick = {
-                                if (route != t.route) {
-                                    g.ads.onUserAction(activity)
-                                    nav.navigate(t.route) { popUpTo("home") { saveState = true }; launchSingleTop = true; restoreState = true }
-                                }
-                            },
-                            icon = { Icon(t.icon, contentDescription = t.label) },
-                            label = { Text(t.label, fontSize = 11.sp) },
-                            modifier = Modifier.testTag("tab_${t.route}"),
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = Color.White, selectedTextColor = Smh.ink, indicatorColor = Smh.blue,
-                                unselectedIconColor = Smh.mute, unselectedTextColor = Smh.mute,
-                            ),
-                        )
+                BottomBar(route) { t ->
+                    if (route != t.route) {
+                        g.ads.onUserAction(activity)
+                        nav.navigate(t.route) { popUpTo("home") { saveState = true }; launchSingleTop = true; restoreState = true }
                     }
                 }
             }

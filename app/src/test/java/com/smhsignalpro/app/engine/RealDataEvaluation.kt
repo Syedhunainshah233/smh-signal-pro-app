@@ -86,18 +86,24 @@ class RealDataEvaluation {
                 val tech = bt.nowTech
                 if (Math.abs(tech) < .25) { i++; continue }
                 val dir = if (tech > 0) 1 else -1
-                val cal = bt.calib(dir, Math.abs(tech))
-                if (cal.n < 12 || cal.wr < 60) { i++; continue }
+                val cal8 = bt.calib(dir, Math.abs(tech))
+                val cal25 = bt.calib(dir, Math.abs(tech), Gates.MIN_TRADES)
+                val ok8 = cal8.n >= 12 && cal8.wr >= 60
+                val ok25 = cal25.n >= 12 && cal25.wr >= 60
+                if (!ok8 && !ok25) { i++; continue }
                 val base = EdgeModel.base(bt, h)
                 val s = bt.series!!
                 val (w, r) = outcome(k, i, dir, s.atr[s.n - 1], h, plan)
                 val pass = HashMap<String, Boolean>()
-                pass["v1.0"] = true
+                pass["v1.0"] = ok8
                 if (base != null) {
                     val e = EdgeModel.edge(base, bt, dir, plan, 80)
-                    for (g in single) pass[g.first().name] = Gates.failure(e, null, g) == null
-                    pass["v1.1"] = Gates.failure(e, null, Gates.DEFAULT) == null
-                    pass["all gates"] = Gates.failure(e, null, Gate.entries.toSet()) == null
+                    for (g in single) pass[g.first().name] = ok8 && Gates.failure(e, null, g) == null
+                    pass["v1.1"] = ok8 && Gates.failure(e, null, Gates.DEFAULT) == null
+                    pass["all gates"] = ok8 && Gates.failure(e, null, Gate.entries.toSet()) == null
+                    val e25 = EdgeModel.edge(base, bt, dir, plan, 80, Gates.MIN_TRADES)
+                    pass["v1.2 strict"] = ok25 && Gates.failure(e25, null, SignalMode.STRICT.gates) == null
+                    pass["v1.2 standard"] = ok25 && Gates.failure(e25, null, SignalMode.STANDARD.gates) == null
                 }
                 rows.add(Row(r, w, pass, i >= (window - 1 + k.size - 1 - h) / 2))
                 i += h
@@ -111,7 +117,7 @@ class RealDataEvaluation {
             println("EVAL $name${when (half) { null -> ""; false -> " (1st half)"; true -> " (2nd half)" }}: ${sel.size} signals, win ${Fmt.fixed(wr, 1)}%, avg ${Fmt.fixed(avg, 3)} R, total ${Fmt.fixed(sel.sumOf { it.r }, 1)} R")
         }
         println("EVAL setup: ${coins.size} coins x 15m+1h, last ~1600 candles each, Balanced plan, decisions use only the previous 2000 candles")
-        for (name in listOf("v1.0") + Gate.entries.map { it.name } + listOf("v1.1", "all gates")) line(name)
-        for (name in listOf("v1.0", "v1.1")) { line(name, false); line(name, true) }
+        for (name in listOf("v1.0", "v1.1", "v1.2 strict", "v1.2 standard") + Gate.entries.map { it.name } + listOf("all gates")) line(name)
+        for (name in listOf("v1.0", "v1.1", "v1.2 strict", "v1.2 standard")) { line(name, false); line(name, true) }
     }
 }

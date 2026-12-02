@@ -132,6 +132,8 @@ class Scanner(
     private val onNewSignal: (Hist) -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis,
     private val paper: PaperBook? = null,
+    /** Called for a new signal while the app is on screen (plays the in-app sound). */
+    private val onSignalInApp: (Hist) -> Unit = {},
 ) {
     /** Public so the Pro chart can open its own streams with the same client. */
     val httpClient: OkHttpClient get() = http
@@ -253,6 +255,7 @@ class Scanner(
                 logs.add(LogKind.INFO, if (new.autoScan) "Auto-scan ON" else "Auto-scan OFF: scans run only when you tap Scan now")
             }
             new.liveStreams != old.liveStreams -> if (new.liveStreams) openGlobalStreams() else closeStreams()
+            new.mode != old.mode -> { logs.add(LogKind.INFO, "Signal filter set to ${new.mode.title}."); scope.launch { rescore(true) } }
             new.alerts != old.alerts -> logs.add(LogKind.INFO, if (new.alerts) "Alerts ON: a notification for every new signal" else "Alerts OFF")
         }
     }
@@ -531,13 +534,13 @@ class Scanner(
                 val f = factorsFor(c, ind, pattern)
                 val score = Model.scoreOf(f.f, w)
                 val upP = Simulation.upPercent(ind, score, t.horizon, reg, rng)
-                val d0 = Rules.decide(f.f, score, upP, c.htf, t.htf, c.bt, s.minAcc.toDouble())
+                val d0 = Rules.decide(f.f, score, upP, c.htf, t.htf, c.bt, s.minAcc.toDouble(), s.mode.minBucket)
                 val edir = when (d0.dir) { "UP" -> 1; "DOWN" -> -1; else -> if (score >= 0) 1 else -1 }
                 val eb = c.edgeBase
                 val bt = c.bt
-                val edge = if (eb != null && bt != null) EdgeModel.edge(eb, bt, edir, s.plan, maxOf(2, universe.size * 2)) else null
+                val edge = if (eb != null && bt != null) EdgeModel.edge(eb, bt, edir, s.plan, maxOf(2, universe.size * 2), s.mode.minBucket) else null
                 val flow = flowOf(sym)
-                val d = Gates.refine(d0, edge, flow)
+                val d = Gates.refine(d0, edge, flow, s.mode.gates)
                 views.add(
                     CoinView(
                         sym, c.candles, ind, tickers[sym], reg, w, f, score, upP, d, pattern, c.bt, c.book, c.htf, c.deriv, funding[sym], whaleFlow(sym), liqFlow(sym),
@@ -586,6 +589,7 @@ class Scanner(
         _history.update { (listOf(h) + it).take(150) }
         store.saveHistory(_history.value)
         if (s.alerts) onNewSignal(h)
+        if (s.sound && foreground) onSignalInApp(h)
         if (s.autoPaper && paper != null && !paper.hasOpen(v.symbol)) {
             val acc = paper.account.value
             val equity = Paper.stats(acc, px).equity

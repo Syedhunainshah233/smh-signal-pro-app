@@ -8,7 +8,7 @@ import org.junit.Test
 class StoreTest {
     @Test
     fun settingsRoundTrip() {
-        val s = Settings(iv = "1h", topN = 80, minAcc = 75, plan = Plan.TREND_RIDER, autoScan = false, alerts = true, liveStreams = false, capital = 2500.5, riskPct = 2.0, autoPaper = true)
+        val s = Settings(iv = "1h", topN = 80, minAcc = 75, plan = Plan.TREND_RIDER, autoScan = false, alerts = true, liveStreams = false, capital = 2500.5, riskPct = 2.0, autoPaper = true, mode = com.smhsignalpro.app.engine.SignalMode.CLASSIC, sound = false)
         assertEquals(s, Settings.fromJson(s.toJson()))
     }
 

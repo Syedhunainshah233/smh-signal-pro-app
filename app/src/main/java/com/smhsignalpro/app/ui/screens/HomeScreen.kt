@@ -42,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
@@ -164,7 +165,11 @@ fun HomeScreen(g: AppGraph, onOpen: (String) -> Unit) {
             "${st.signals.size} signal${if (st.signals.size == 1) "" else "s"} · ${st.coins.size} coins · signal at ${settings.minAcc}%+ · ${Timeframe.of(settings.iv).label}",
             color = Smh.mute, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = Dimens.screen, vertical = 4.dp),
         )
-        PullToRefreshBox(isRefreshing = st.scanning && st.coins.isEmpty(), onRefresh = { g.scanner.scanNow() }, modifier = Modifier.weight(1f)) {
+        // Only spin after a pull, and always stop when that scan ends (or if no scan could start).
+        var pulled by remember { mutableStateOf(false) }
+        LaunchedEffect(st.scanning) { if (!st.scanning) pulled = false }
+        LaunchedEffect(pulled) { if (pulled) { delay(1200); if (!g.scanner.state.value.scanning) pulled = false } }
+        PullToRefreshBox(isRefreshing = pulled, onRefresh = { pulled = true; g.scanner.scanNow() }, modifier = Modifier.weight(1f)) {
             LazyColumn(Modifier.fillMaxSize().testTag("coinList"), contentPadding = PaddingValues(horizontal = Dimens.screen, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (rows.isEmpty()) {
                     item(key = "empty") {
@@ -172,7 +177,7 @@ fun HomeScreen(g: AppGraph, onOpen: (String) -> Unit) {
                             when {
                                 st.coins.isEmpty() && st.error == null -> "Loading the market and backtesting every coin…"
                                 st.coins.isEmpty() -> "No data yet. Pull down to try again."
-                                onlySignals -> "No coin is above ${settings.minAcc}% right now. The engine keeps scanning; waiting is part of the strategy."
+                                onlySignals -> "No coin passes the ${settings.mode.title} filter at ${settings.minAcc}%+ right now. Each card shows what is missing. For more signals, choose Standard or Classic in Settings."
                                 else -> "No coin matches your search."
                             },
                         )
@@ -188,6 +193,24 @@ fun HomeScreen(g: AppGraph, onOpen: (String) -> Unit) {
         }
         BannerAd(g.ads, AdIds.bannerHome)
     }
+}
+
+/** One short line saying what is missing for a signal (full reason is in the coin report). */
+fun shortWhy(why: String): String = when {
+    why.isEmpty() -> "no clear edge"
+    why.startsWith("backtest too small") -> "needs more trades"
+    why.startsWith("win rate not proven") -> "win rate not proven"
+    why.startsWith("deflated Sharpe") -> "edge may be luck"
+    why.startsWith("backtest ") && why.contains("target") -> "below your accuracy"
+    why.contains("trend disagrees") -> "higher timeframe disagrees"
+    why.startsWith("factors disagree") -> "factors disagree"
+    why.startsWith("higher timeframe not checked") -> "checking…"
+    why.startsWith("technical score") -> "technicals disagree"
+    why.startsWith("order flow") -> "order flow against"
+    why.startsWith("HMM") -> "regime against"
+    why.startsWith("Hurst") -> "choppy market"
+    why.startsWith("meta-model") -> "meta-model says no"
+    else -> why
 }
 
 @Composable
@@ -270,7 +293,7 @@ private fun CoinRow(v: CoinView, livePrice: Double?, modifier: Modifier, onClick
                     Spacer(Modifier.width(6.dp))
                     Text(v.rate?.let { "${Fmt.fixed(it, 0)}%" } ?: "–", color = Smh.dir(lean).copy(alpha = .7f), fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1)
                 }
-                Text("no signal yet", color = Smh.dim, fontSize = 11.sp, maxLines = 1)
+                Text(shortWhy(v.decision.why), color = Smh.dim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 170.dp))
             }
         }
     }

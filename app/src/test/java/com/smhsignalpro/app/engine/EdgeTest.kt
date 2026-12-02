@@ -99,4 +99,15 @@ class EdgeTest {
         assertFalse(e.dsr.isNaN())
         assertNull(EdgeModel.base(Backtest.run(k.take(250), 16, Plan.BALANCED), 16))
     }
+
+    @Test
+    fun signalModes() {
+        val e = edge(dsr = .1)
+        assertTrue(Gates.failure(e, null, SignalMode.STRICT.gates)!!.startsWith("deflated Sharpe"))
+        assertNull(Gates.failure(e, null, SignalMode.STANDARD.gates))
+        assertTrue(Gates.failure(edge(n = 10), null, SignalMode.STANDARD.gates)!!.startsWith("backtest too small"))
+        assertNull(Gates.failure(edge(n = 10, wilson = 1.0), null, SignalMode.CLASSIC.gates))
+        assertEquals(SignalMode.STRICT, SignalMode.of("nope"))
+        assertEquals(SignalMode.CLASSIC, SignalMode.of("classic"))
+    }
 }

@@ -151,8 +151,8 @@ object EdgeModel {
     }
 
     /** Full edge for direction [dir] using the same trades the backtest calibration used. */
-    fun edge(base: EdgeBase, bt: BacktestResult, dir: Int, plan: Plan, trials: Int): Edge {
-        val list = bt.calibTrades(dir, abs(bt.nowTech))
+    fun edge(base: EdgeBase, bt: BacktestResult, dir: Int, plan: Plan, trials: Int, minBucket: Int = 8): Edge {
+        val list = bt.calibTrades(dir, abs(bt.nowTech), minBucket)
         val n = list.size
         val w = list.count { it.win }
         val r = list.map { it.r }
@@ -171,6 +171,30 @@ object EdgeModel {
             metaOosBase = meta?.oosBaseWr, metaOosTaken = meta?.oosTakenWr, metaOosTakenN = meta?.oosTakenN ?: 0,
             kellyPct = min(Kelly.fraction(wil / 100, payoff), 10.0),
         )
+    }
+}
+
+/**
+ * How strict the signal filter is (chosen in Settings).
+ * STRICT: every check (fewest signals, best out-of-sample result). STANDARD: no Deflated Sharpe.
+ * CLASSIC: the original v1.0 rules only (most signals, lost money in the out-of-sample test).
+ */
+enum class SignalMode(val key: String, val title: String) {
+    STRICT("strict", "Strict"),
+    STANDARD("standard", "Standard"),
+    CLASSIC("classic", "Classic");
+
+    /** Calibration bucket size: with the trade-count check on, the bucket must be big enough to pass it. */
+    val minBucket: Int get() = if (Gate.MIN_TRADES in gates) Gates.MIN_TRADES else 8
+
+    val gates: Set<Gate> get() = when (this) {
+        STRICT -> Gates.DEFAULT
+        STANDARD -> Gates.DEFAULT - Gate.DSR
+        CLASSIC -> emptySet()
+    }
+
+    companion object {
+        fun of(key: String?): SignalMode = entries.firstOrNull { it.key == key } ?: STRICT
     }
 }
 

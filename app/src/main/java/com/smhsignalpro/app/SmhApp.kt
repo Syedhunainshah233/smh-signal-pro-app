@@ -52,7 +52,24 @@ class AppGraph(app: Application) {
     val ads = Ads(app, scope, logs)
     val api = Api(net)
     val paper = PaperBook(store.kv)
-    val scanner = Scanner(api, net.client, store, logs, scope, onNewSignal = { Notifier.signal(app, it) }, paper = paper)
+    val scanner = Scanner(api, net.client, store, logs, scope, onNewSignal = { Notifier.signal(app, it) }, paper = paper, onSignalInApp = { SignalSound.play(app) })
+}
+
+/** Short ring for a new signal while the app is open (uses the phone's notification sound). */
+object SignalSound {
+    private var last = 0L
+
+    fun play(context: Context) {
+        val now = System.currentTimeMillis()
+        if (now - last < 4_000) return // several signals at once: ring once
+        last = now
+        try {
+            val uri = android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION) ?: return
+            android.media.RingtoneManager.getRingtone(context, uri)?.play()
+        } catch (e: RuntimeException) {
+            return
+        }
+    }
 }
 
 val Context.graph: AppGraph get() = (applicationContext as SmhApp).graph

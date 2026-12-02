@@ -30,6 +30,8 @@ object Rules {
         htfLabel: String,
         bt: BacktestResult?,
         minAcc: Double,
+        /** Smallest "similar setups" bucket the calibration may use (8 in v1.0; 25 when the v1.1 checks are on). */
+        minBucket: Int = 8,
     ): Decision {
         val keys = Factor.ORDER.filter { Math.abs(f[it] ?: 0.0) >= .1 }
         val agree = keys.count { Js.sign(f[it]!!) == Js.sign(score) }
@@ -41,7 +43,7 @@ object Rules {
         if (dir != null && agreeF < .55) { why = "factors disagree ($agree/${keys.size})"; dir = null }
         else if (dir != null && htf == null) { why = "higher timeframe not checked yet"; dir = null }
         else if (dir != null && (if (dir == "UP") htf!! <= -.2 else htf!! >= .2)) { why = "$htfLabel trend disagrees (${Fmt.sgn(htf)})"; dir = null }
-        val cal = bt?.calib(if (score >= 0) 1 else -1, Math.abs(bt.nowTech))
+        val cal = bt?.calib(if (score >= 0) 1 else -1, Math.abs(bt.nowTech), minBucket)
         if (dir != null && bt != null && cal != null) {
             val d = if (dir == "UP") 1 else -1
             if (Js.sign(bt.nowTech) != d.toDouble()) { why = "technical score points the other way"; dir = null }

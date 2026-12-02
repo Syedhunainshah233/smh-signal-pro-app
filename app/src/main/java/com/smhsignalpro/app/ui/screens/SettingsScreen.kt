@@ -39,6 +39,7 @@ import com.smhsignalpro.app.BuildConfig
 import com.smhsignalpro.app.Notifier
 import com.smhsignalpro.app.data.Settings
 import com.smhsignalpro.app.engine.Plan
+import com.smhsignalpro.app.engine.SignalMode
 import com.smhsignalpro.app.ui.components.SectionTitle
 import com.smhsignalpro.app.ui.theme.Smh
 
@@ -68,6 +69,17 @@ fun SettingsScreen(g: AppGraph) {
         Segmented(Settings.MIN_ACC.drop(4), s.minAcc, { "$it%+" }, { a -> g.scanner.update { it.copy(minAcc = a) } }, Modifier.fillMaxWidth().padding(top = Dimens.gap), tagPrefix = "MinAcc", height = 48.dp)
         Text("A higher target means fewer signals. All coins stay listed either way.", color = Smh.mute, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
 
+        SectionTitle("Signal filter")
+        Segmented(SignalMode.entries.toList(), s.mode, { it.title }, { m -> g.scanner.update { it.copy(mode = m) } }, Modifier.fillMaxWidth(), tagPrefix = "Mode", height = 48.dp)
+        Text(
+            when (s.mode) {
+                SignalMode.STRICT -> "Strict: every check, including Deflated Sharpe. Fewest signals. In our test on past Binance data it was the only setting that made a profit."
+                SignalMode.STANDARD -> "Standard: all checks except Deflated Sharpe. More signals; in our test it roughly broke even."
+                SignalMode.CLASSIC -> "Classic: the original v1.0 rules. Most signals, but in our test it lost money. Use with care."
+            },
+            color = Smh.mute, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp),
+        )
+
         SectionTitle("Trade plan")
         Segmented(Plan.entries.toList(), s.plan, { it.title }, { p -> g.scanner.update { it.copy(plan = p) } }, Modifier.fillMaxWidth(), tagPrefix = "Plan", height = 48.dp)
         Text("Target ${s.plan.tp} ATR, stop ${s.plan.sl} ATR. Changing it re-runs the backtests.", color = Smh.mute, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
@@ -75,6 +87,7 @@ fun SettingsScreen(g: AppGraph) {
         SectionTitle("Engine")
         Toggle("Auto-scan", "Rescan the market on every timeframe tick", s.autoScan, "autoScan") { v -> g.scanner.update { it.copy(autoScan = v) } }
         Toggle("Live streams", "Whale trades, liquidations and on-chain BTC in real time", s.liveStreams, "liveStreams") { v -> g.scanner.update { it.copy(liveStreams = v) } }
+        Toggle("Signal sound", "Ring when a new bullish or bearish signal appears while the app is open", s.sound, "sound") { v -> g.scanner.update { it.copy(sound = v) } }
         Toggle("Signal alerts", "Notify me when a new bullish or bearish signal appears", s.alerts, "alerts") { v ->
             if (v && Build.VERSION.SDK_INT >= 33 && !Notifier.canNotify(ctx)) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
             else g.scanner.update { it.copy(alerts = v) }

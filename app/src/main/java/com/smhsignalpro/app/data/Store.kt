@@ -2,6 +2,7 @@ package com.smhsignalpro.app.data
 
 import android.content.Context
 import com.smhsignalpro.app.engine.Plan
+import com.smhsignalpro.app.engine.SignalMode
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -37,11 +38,15 @@ data class Settings(
     val riskPct: Double = 1.0,
     /** Open a paper trade automatically for every new signal (v1.2). */
     val autoPaper: Boolean = false,
+    /** Signal filter strictness (v1.2.2). */
+    val mode: SignalMode = SignalMode.STRICT,
+    /** Play a sound for a new signal while the app is open. */
+    val sound: Boolean = true,
 ) {
     fun toJson(): String = JSONObject()
         .put("iv", iv).put("topN", topN).put("minAcc", minAcc).put("plan", plan.key)
         .put("autoScan", autoScan).put("alerts", alerts).put("liveStreams", liveStreams)
-        .put("capital", capital).put("riskPct", riskPct).put("autoPaper", autoPaper).toString()
+        .put("capital", capital).put("riskPct", riskPct).put("autoPaper", autoPaper).put("mode", mode.key).put("sound", sound).toString()
 
     companion object {
         val TIMEFRAMES = listOf("1m", "5m", "15m", "1h", "4h")
@@ -64,6 +69,8 @@ data class Settings(
                     capital = o.optDouble("capital", d.capital).takeIf { it.isFinite() && it > 0 } ?: d.capital,
                     riskPct = o.optDouble("riskPct", d.riskPct).takeIf { it.isFinite() && it > 0 && it <= 10 } ?: d.riskPct,
                     autoPaper = o.optBoolean("autoPaper", d.autoPaper),
+                    mode = SignalMode.of(o.optString("mode", d.mode.key)),
+                    sound = o.optBoolean("sound", d.sound),
                 )
             } catch (e: org.json.JSONException) {
                 Settings()
