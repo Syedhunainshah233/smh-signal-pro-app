@@ -170,7 +170,6 @@ fun ProChartScreen(g: AppGraph, symbol: String, onBack: () -> Unit) {
     var ready by remember { mutableStateOf(false) }
     var candles by remember(symbol, tf) { mutableStateOf<List<Candle>>(emptyList()) }
     var price by remember { mutableDoubleStateOf(0.0) }
-    var cross by remember { mutableDoubleStateOf(0.0) }
     var tool by remember { mutableStateOf("none") }
     var ind by rememberSaveable { mutableStateOf(Triple(true, true, true)) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -318,7 +317,7 @@ fun ProChartScreen(g: AppGraph, symbol: String, onBack: () -> Unit) {
                                 ready = { ready = true; js("SMH.setDrawings(${JSONObject.quote(g.store.loadDrawings(symbol))})") },
                                 drawings = { json -> g.store.saveDrawings(symbol, json) },
                                 toolDone = { tool = "none" },
-                                crosshair = { p -> cross = p },
+                                crosshair = { },
                             ),
                             "Android",
                         )
@@ -351,7 +350,7 @@ fun ProChartScreen(g: AppGraph, symbol: String, onBack: () -> Unit) {
                 color = Smh.blue2, fontSize = 12.sp, modifier = Modifier.padding(horizontal = Dimens.screen),
             )
         }
-        PaperPanel(g, symbol, price, cross, candles, account)
+        PaperPanel(g, symbol, price, candles, account)
     }
     if (confirmClear) {
         AlertDialog(
@@ -374,7 +373,7 @@ private fun Chip(label: String, selected: Boolean, tag: String, onClick: () -> U
 }
 
 @Composable
-private fun PaperPanel(g: AppGraph, symbol: String, price: Double, cross: Double, candles: List<Candle>, account: PaperAccount) {
+private fun PaperPanel(g: AppGraph, symbol: String, price: Double, candles: List<Candle>, account: PaperAccount) {
     val settings by g.scanner.settings.collectAsStateWithLifecycle()
     var amount by rememberSaveable { mutableStateOf("100") }
     var auto by rememberSaveable { mutableStateOf(true) }
@@ -411,7 +410,6 @@ private fun PaperPanel(g: AppGraph, symbol: String, price: Double, cross: Double
                 color = Smh.mute, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
         }
-        if (cross > 0) Text("Crosshair ${Fmt.price(cross)}", color = Smh.dim, fontSize = 11.sp)
         msg?.let { Text(it, color = Smh.blue2, fontSize = 12.sp, modifier = Modifier.padding(vertical = 4.dp).testTag("paperMsg")) }
         for (p in mine) {
             val pnl = if (price > 0) p.pnlAt(price) else 0.0

@@ -79,7 +79,6 @@ with sync_playwright() as pw:
     pg.evaluate("d => SMH.setData(d)", data)
     pg.evaluate("SMH.clearDrawings()"); assert pg.evaluate("SMH.count()") == 0
     pg.mouse.move(200, 250); pg.mouse.move(220, 260)
-    assert pg.evaluate("window.__events.cross") > 0
     pg.screenshot(path=os.path.join(OUT, "3-final.png"))
     url = pg.evaluate("SMH.snapshot()")
     assert url.startswith("data:image/png;base64,") and len(url) > 5000, url[:40]

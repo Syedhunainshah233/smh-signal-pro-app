@@ -17,6 +17,8 @@
     rightPriceScale: { borderColor: "#1A2540", scaleMargins: { top: 0.08, bottom: 0.22 } },
     timeScale: { borderColor: "#1A2540", timeVisible: true, secondsVisible: false, rightOffset: 8, barSpacing: 8 },
     kineticScroll: { touch: true, mouse: false },
+    // Vertical finger moves scroll the app page; horizontal moves pan the chart, pinch zooms.
+    handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
     handleScale: { pinch: true, axisPressedMouseMove: true },
   });
   var candles = chart.addSeries(LWC.CandlestickSeries, { upColor: UP, downColor: DOWN, borderUpColor: UP, borderDownColor: DOWN, wickUpColor: UP, wickDownColor: DOWN, priceLineColor: GOLD });
@@ -28,7 +30,14 @@
   var markers = LWC.createSeriesMarkers(candles, []);
 
   var data = [], barSec = 900, t0 = 0, priceLines = [], show = { ema: true, vwap: true, volume: true };
-  var drawings = [], tool = "none", draft = null, dirty = true;
+  var drawings = [], tool = "none", draft = null, scheduled = false;
+
+  /** Redraw the drawing layer once on the next frame (no busy loop, so touch stays smooth). */
+  function invalidate() {
+    if (scheduled) return;
+    scheduled = true;
+    requestAnimationFrame(function () { scheduled = false; render(); });
+  }
 
   function precisionFor(p) { return p >= 1000 ? 2 : p >= 1 ? 3 : p >= 0.01 ? 5 : 8; }
 
@@ -61,7 +70,7 @@
     layer.width = Math.round(box.clientWidth * dpr);
     layer.height = Math.round(box.clientHeight * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    dirty = true;
+    invalidate();
   }
 
   function plotWidth() { return box.clientWidth - chart.priceScale("right").width(); }
@@ -111,17 +120,15 @@
   }
 
   function render() {
-    dirty = false;
     // Android lays the WebView out after the script runs, so keep the layer the chart's size.
     var dpr = window.devicePixelRatio || 1;
     if (layer.width !== Math.round(box.clientWidth * dpr) || layer.height !== Math.round(box.clientHeight * dpr)) resizeLayer();
     ctx.clearRect(0, 0, box.clientWidth, box.clientHeight);
-    if (!data.length) return;
+    if (!data.length || (!drawings.length && !draft)) return;
     drawings.forEach(function (d) { drawOne(d, false); });
     if (draft) drawOne(draft, true);
   }
 
-  function loop() { if (dirty) render(); requestAnimationFrame(loop); }
 
   function nearest(x, y) {
     var best = null, bestD = 26;
@@ -151,14 +158,14 @@
     var xy = pos(ev);
     if (tool === "erase") {
       var hit = nearest(xy[0], xy[1]);
-      if (hit) { drawings = drawings.filter(function (d) { return d !== hit; }); save(); dirty = true; }
+      if (hit) { drawings = drawings.filter(function (d) { return d !== hit; }); save(); invalidate(); }
       return;
     }
     var p = ptOf(xy[0], xy[1]);
     if (!p) return;
     if (tool === "hline") {
       drawings.push({ id: "d" + Date.now(), type: "hline", p1: p, p2: null });
-      save(); setTool("none"); bridge.onToolDone(); dirty = true;
+      save(); setTool("none"); bridge.onToolDone(); invalidate();
       return;
     }
     draft = { id: "d" + Date.now(), type: tool, p1: p, p2: p, sx: xy[0], sy: xy[1] };
@@ -167,7 +174,7 @@
   layer.addEventListener("pointermove", function (ev) {
     if (!draft) return;
     var xy = pos(ev), p = ptOf(xy[0], xy[1]);
-    if (p) { draft.p2 = p; dirty = true; }
+    if (p) { draft.p2 = p; invalidate(); }
   });
   function finish(ev) {
     if (!draft) return;
@@ -176,10 +183,10 @@
       drawings.push({ id: draft.id, type: draft.type, p1: draft.p1, p2: draft.p2 });
       save(); setTool("none"); bridge.onToolDone();
     }
-    draft = null; dirty = true;
+    draft = null; invalidate();
   }
   layer.addEventListener("pointerup", finish);
-  layer.addEventListener("pointercancel", function () { draft = null; dirty = true; });
+  layer.addEventListener("pointercancel", function () { draft = null; invalidate(); });
 
   function setTool(t) {
     tool = t;
@@ -187,17 +194,12 @@
     document.body.className = t === "none" ? "" : "drawing";
   }
 
-  chart.timeScale().subscribeVisibleLogicalRangeChange(function () { dirty = true; });
-  chart.subscribeCrosshairMove(function (p) {
-    dirty = true;
-    if (p && p.point && p.time !== undefined) {
-      var price = candles.coordinateToPrice(p.point.y);
-      if (price !== null) bridge.onCrosshair(price);
-    }
-  });
+  chart.timeScale().subscribeVisibleLogicalRangeChange(function () { invalidate(); });
+
   window.addEventListener("resize", resizeLayer);
   if (window.ResizeObserver) new ResizeObserver(resizeLayer).observe(box);
-  setInterval(function () { dirty = true; }, 400);
+  // The price scale can rescale on new candles; keep drawings aligned (cheap when there are none).
+  setInterval(function () { if (drawings.length) invalidate(); }, 1000);
   window.addEventListener("load", resizeLayer);
 
   // ------------------------------------------------------------ API for Kotlin
@@ -211,7 +213,7 @@
       candles.setData(data.map(bar));
       refreshIndicators();
       chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, data.length - 90), to: data.length + 6 });
-      dirty = true;
+      invalidate();
     },
     update: function (json) {
       var r = typeof json === "string" ? JSON.parse(json) : json;
@@ -228,7 +230,7 @@
         }
         if (show.vwap) { var vw = C.vwap(data, Math.min(data.length, 96)); vwapS.update({ time: row.t, value: vw[vw.length - 1] }); }
       }
-      dirty = true;
+      invalidate();
     },
     setIndicators: function (json) {
       var o = typeof json === "string" ? JSON.parse(json) : json;
@@ -251,9 +253,9 @@
     setTool: setTool,
     setDrawings: function (json) {
       try { drawings = C.sanitize(typeof json === "string" ? JSON.parse(json) : json); } catch (e) { drawings = []; }
-      dirty = true;
+      invalidate();
     },
-    clearDrawings: function () { drawings = []; save(); dirty = true; },
+    clearDrawings: function () { drawings = []; save(); invalidate(); },
     fit: function () { chart.timeScale().scrollToRealTime(); },
     resize: function () { resizeLayer(); },
     size: function () { return [box.clientWidth, box.clientHeight]; },
@@ -275,6 +277,6 @@
 
   resizeLayer();
   setTool("none");
-  requestAnimationFrame(loop);
+  invalidate();
   bridge.onReady();
 })();
