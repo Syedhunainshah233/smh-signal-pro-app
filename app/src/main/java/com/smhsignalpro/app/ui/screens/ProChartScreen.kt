@@ -277,15 +277,14 @@ fun ProChartScreen(g: AppGraph, symbol: String, onBack: () -> Unit) {
             loading -> "Loading $tf candles…"
             else -> null
         }
-        if (status != null) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = Dimens.screen, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(status, color = if (error != null || engineSlow) Smh.down else Smh.mute, fontSize = 12.sp, modifier = Modifier.weight(1f).testTag("chartStatus"))
-                if (error != null || engineSlow) {
-                    TextButton(onClick = {
-                        if (!ready) { web?.reload() }
-                        reloadKey++
-                    }, modifier = Modifier.testTag("chartRetry")) { Text("Retry", color = Smh.blue2) }
-                }
+        // Fixed-height status line: the chart never jumps when loading finishes.
+        Row(Modifier.fillMaxWidth().height(32.dp).padding(horizontal = Dimens.screen), verticalAlignment = Alignment.CenterVertically) {
+            Text(status ?: "", color = if (error != null || engineSlow) Smh.down else Smh.mute, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).testTag("chartStatus"))
+            if (error != null || engineSlow) {
+                TextButton(onClick = {
+                    if (!ready) { web?.reload() }
+                    reloadKey++
+                }, modifier = Modifier.testTag("chartRetry")) { Text("Retry", color = Smh.blue2) }
             }
         }
         Box(Modifier.fillMaxWidth().height(chartHeight).padding(top = 4.dp)) {

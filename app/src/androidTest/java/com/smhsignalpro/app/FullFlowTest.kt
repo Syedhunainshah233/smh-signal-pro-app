@@ -189,6 +189,16 @@ class FullFlowTest {
         rule.waitUntil(5_000) { g.paper.account.value.open.count { it.symbol == "BTCUSDT" } == 1 }
 
         // draw a trend line with a real finger drag on the chart
+        // draw only once the chart has candles (from the network or the offline fallback)
+        fun js(code: String): String? {
+            var out: String? = null
+            val latch = java.util.concurrent.CountDownLatch(1)
+            rule.runOnUiThread { com.smhsignalpro.app.ui.screens.ChartDebug.web?.get()?.evaluateJavascript(code) { out = it; latch.countDown() } ?: latch.countDown() }
+            latch.await(1, java.util.concurrent.TimeUnit.SECONDS)
+            return out
+        }
+        rule.waitUntil(30_000) { (js("SMH.bars()")?.toIntOrNull() ?: 0) > 0 }
+        rule.waitForIdle()
         rule.onNodeWithTag("tool_trend").performScrollTo().performClick()
         // wait until the page has switched to the trend tool (the command reaches the WebView asynchronously)
         rule.waitUntil(5_000) {

@@ -265,6 +265,7 @@
     },
     count: function () { return drawings.length; },
     tool: function () { return tool; },
+    bars: function () { return data.length; },
     /** PNG of the chart plus drawings (used by tests and could power a "share chart" button). */
     snapshot: function () {
       var c = chart.takeScreenshot(), x = c.getContext("2d");
