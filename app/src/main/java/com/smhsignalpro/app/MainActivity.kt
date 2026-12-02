@@ -75,6 +75,8 @@ import com.smhsignalpro.app.ui.screens.TrackScreen
 import com.smhsignalpro.app.ui.theme.Smh
 import com.smhsignalpro.app.ui.theme.SmhTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import androidx.lifecycle.Lifecycle
 
 class MainActivity : ComponentActivity() {
 
@@ -103,6 +105,8 @@ class MainActivity : ComponentActivity() {
                     if (g.ads.ready.value) {
                         val waitUntil = SystemClock.elapsedRealtime() + 2500
                         while (!g.ads.appOpenReady() && SystemClock.elapsedRealtime() < waitUntil) delay(100)
+                        // Show the ad only once this screen is really in front, otherwise the app can end up above the ad.
+                        lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
                         g.ads.showAppOpen(this@MainActivity) { splash = false }
                     } else {
                         splash = false
@@ -121,16 +125,20 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra(EXTRA_SYMBOL)?.let { pendingSymbol.value = it }
     }
 
-    override fun onStart() {
-        super.onStart()
-        // App-open ad when returning after at least 30 s away (not on the very first start).
-        if (started && stoppedAt > 0 && SystemClock.elapsedRealtime() - stoppedAt > 30_000) graph.ads.showAppOpen(this) {}
+    override fun onResume() {
+        super.onResume()
+        // App-open ad when returning after at least 30 s away (not on the very first start), once we are in front.
+        if (started && stoppedAt > 0 && SystemClock.elapsedRealtime() - stoppedAt > 30_000) {
+            stoppedAt = 0
+            graph.ads.showAppOpen(this) {}
+        }
         started = true
     }
 
     override fun onStop() {
         super.onStop()
-        stoppedAt = SystemClock.elapsedRealtime()
+        // Ignore stops caused by our own full-screen ads (the ad activity covers this one).
+        if (!graph.ads.isShowingFullScreen) stoppedAt = SystemClock.elapsedRealtime()
     }
 
     companion object {

@@ -137,7 +137,10 @@ class Ads(
 
     fun appOpenReady(): Boolean = appOpenAvailable()
 
+    val isShowingFullScreen: Boolean get() = showingFullScreen
+
     fun showAppOpen(activity: Activity, onDone: () -> Unit) {
+        if (activity.isFinishing || activity.isDestroyed) { onDone(); return }
         val ad = appOpen
         if (ad == null || !appOpenAvailable() || showingFullScreen || !pacer.canShowAppOpen(clock())) { loadAppOpen(); onDone(); return }
         ad.fullScreenContentCallback = fullScreenCallback({ appOpen = null; loadAppOpen() }, onDone)
