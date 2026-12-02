@@ -184,7 +184,13 @@ class FullFlowTest {
         rule.onNodeWithTag("proChart").performScrollTo().performTouchInput {
             swipe(Offset(width * 0.25f, height * 0.6f), Offset(width * 0.6f, height * 0.3f), 600)
         }
-        rule.waitUntil(8_000) { g.store.loadDrawings("BTCUSDT").contains("\"trend\"") }
+        val drawn = runCatching { rule.waitUntil(8_000) { g.store.loadDrawings("BTCUSDT").contains("\"trend\"") }; true }.getOrDefault(false)
+        if (!drawn) {
+            var dbg: String? = null
+            rule.runOnUiThread { com.smhsignalpro.app.ui.screens.ChartDebug.web?.get()?.evaluateJavascript("SMH.debug()+' count='+SMH.count()") { dbg = it } }
+            runCatching { rule.waitUntil(3_000) { dbg != null } }
+            throw AssertionError("drawing not saved: debug=$dbg errors=${com.smhsignalpro.app.ui.screens.ChartDebug.errors}")
+        }
         // erase it again
         rule.onNodeWithTag("tool_clear").performScrollTo().performClick()
         rule.onNodeWithTag("confirmClearDrawings").performClick()

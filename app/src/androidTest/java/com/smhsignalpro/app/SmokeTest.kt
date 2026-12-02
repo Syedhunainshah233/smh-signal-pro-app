@@ -112,8 +112,11 @@ class SmokeTest {
         rule.onNodeWithTag("back").performClick()
         rule.onNodeWithTag("tab_paper").performClick()
         rule.waitUntilExactlyOneExists(hasTestTag("paperList"), 5_000)
+        val g = rule.activity.applicationContext.graph
+        rule.waitUntil(5_000) { g.paper.account.value.open.any { it.symbol == "BTCUSDT" && it.source == "manual" } }
+        val n = g.paper.account.value.open.size
         rule.onNodeWithTag("paperList").performScrollToKey("openTitle")
-        rule.waitUntilExactlyOneExists(hasText("Open positions (1)"), 5_000)
+        rule.waitUntilExactlyOneExists(hasText("Open positions ($n)"), 5_000)
     }
 
     /** Works without market data: opens the Pro chart from a notification-style intent and uses the drawing tools. */

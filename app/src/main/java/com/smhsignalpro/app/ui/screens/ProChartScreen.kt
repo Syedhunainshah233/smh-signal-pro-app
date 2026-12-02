@@ -261,7 +261,8 @@ fun ProChartScreen(g: AppGraph, symbol: String, onBack: () -> Unit) {
 
     // The whole screen scrolls, so nothing is ever pushed off the top on short phones or with the keyboard open.
     val chartHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.5f).coerceIn(260f, 560f).dp
-    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState())) {
+    // While a drawing tool is active the page must not scroll, or it steals the finger from the chart.
+    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState(), enabled = tool == "none")) {
         Row(Modifier.fillMaxWidth().height(52.dp).padding(end = Dimens.screen), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack, modifier = Modifier.testTag("proBack")) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Smh.ink) }
             Text("${symbol.removeSuffix("USDT")}/USDT", color = Smh.ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
