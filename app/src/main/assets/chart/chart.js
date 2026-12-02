@@ -257,6 +257,10 @@
     fit: function () { chart.timeScale().scrollToRealTime(); },
     resize: function () { resizeLayer(); },
     size: function () { return [box.clientWidth, box.clientHeight]; },
+    debug: function () {
+      return JSON.stringify({ box: [box.clientWidth, box.clientHeight], win: [window.innerWidth, window.innerHeight], doc: [document.documentElement.clientWidth, document.documentElement.clientHeight],
+        dpr: window.devicePixelRatio, bars: data.length, layer: [layer.width, layer.height], ro: !!window.ResizeObserver, ua: navigator.userAgent });
+    },
     count: function () { return drawings.length; },
     /** PNG of the chart plus drawings (used by tests and could power a "share chart" button). */
     snapshot: function () {

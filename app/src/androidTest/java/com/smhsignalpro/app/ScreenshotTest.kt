@@ -95,8 +95,12 @@ class ScreenshotTest {
         val errs = com.smhsignalpro.app.ui.screens.ChartDebug.errors.toList()
         org.junit.Assert.assertTrue("Chart JavaScript errors: $errs", errs.isEmpty())
         org.junit.Assert.assertNotNull("chart did not return a snapshot", com.smhsignalpro.app.ui.screens.ChartDebug.snapshot)
+        var dbg: String? = null
+        rule.runOnUiThread { com.smhsignalpro.app.ui.screens.ChartDebug.web?.get()?.evaluateJavascript("SMH.debug()") { dbg = it } }
+        runCatching { rule.waitUntil(5_000) { dbg != null } }
+        val wv = com.smhsignalpro.app.ui.screens.ChartDebug.web?.get()
         val size = com.smhsignalpro.app.ui.screens.ChartDebug.snapshot!!.length
-        org.junit.Assert.assertTrue("chart image too small ($size chars)", size > 20_000)
+        org.junit.Assert.assertTrue("chart image too small ($size chars) debug=$dbg view=${wv?.width}x${wv?.height}", size > 20_000)
         val png = android.util.Base64.decode(com.smhsignalpro.app.ui.screens.ChartDebug.snapshot!!.substringAfter(","), android.util.Base64.DEFAULT)
         TestStorage().openOutputFile("shots/11b-chart-canvas.png").use { it.write(png) }
         rule.onNodeWithTag("tool_trend").performScrollTo().performClick(); shot("12-pro-tool")
