@@ -112,4 +112,25 @@ class SmokeTest {
         rule.onNodeWithTag("paperList").performScrollToKey("openTitle")
         rule.waitUntilExactlyOneExists(hasText("Open positions (1)"), 5_000)
     }
+
+    /** Works without market data: opens the Pro chart from a notification-style intent and uses the drawing tools. */
+    @Test
+    fun proChartOpensOffline() {
+        waitForHome()
+        rule.runOnUiThread {
+            rule.activity.startActivity(
+                android.content.Intent(rule.activity, MainActivity::class.java)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    .putExtra(MainActivity.EXTRA_SYMBOL, "BTCUSDT"),
+            )
+        }
+        rule.waitUntilExactlyOneExists(hasTestTag("openPro"), 10_000)
+        rule.onNodeWithTag("openPro").performClick()
+        rule.waitUntilExactlyOneExists(hasTestTag("chartReady"), 30_000)
+        for (t in listOf("tool_trend", "tool_ray", "tool_hline", "tool_rect", "tool_fib", "tool_erase", "tool_none", "ind_vwap", "ind_vol", "tf_4h", "tf_1d")) rule.onNodeWithTag(t).performClick()
+        rule.onNodeWithTag("tool_clear").performClick()
+        rule.onNodeWithText("Cancel").performClick()
+        rule.onNodeWithTag("paperAmount").assertIsDisplayed()
+        rule.onNodeWithTag("proBack").performClick()
+    }
 }

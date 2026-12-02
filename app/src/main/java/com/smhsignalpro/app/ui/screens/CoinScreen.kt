@@ -161,6 +161,10 @@ fun CoinScreen(g: AppGraph, symbol: String, onBack: () -> Unit, onOpenPro: (Stri
             if (view == null) {
                 Spacer(Modifier.height(24.dp))
                 Text("Loading $symbol…", color = Smh.mute)
+                Spacer(Modifier.height(12.dp))
+                OutlinedButton(onClick = { onOpenPro(symbol) }, shape = RoundedCornerShape(12.dp), modifier = Modifier.testTag("openPro")) {
+                    Text("Pro chart & draw", color = Smh.blue2, fontWeight = FontWeight.SemiBold)
+                }
             } else {
             CallHeader(view, candles.lastOrNull()?.c ?: view.ind.last)
             Spacer(Modifier.height(10.dp))
