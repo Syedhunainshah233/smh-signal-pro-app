@@ -1,6 +1,5 @@
 package com.smhsignalpro.app.ui.screens
 
-import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -109,7 +108,6 @@ fun CoinScreen(g: AppGraph, symbol: String, onBack: () -> Unit, onOpenPro: (Stri
     val settings by g.scanner.settings.collectAsStateWithLifecycle()
     val live by g.scanner.live.collectAsStateWithLifecycle()
     val selected by g.scanner.selected.collectAsStateWithLifecycle()
-    val activity = LocalActivity.current
     val scope = rememberCoroutineScope()
 
     DisposableEffect(symbol) {
@@ -163,7 +161,6 @@ fun CoinScreen(g: AppGraph, symbol: String, onBack: () -> Unit, onOpenPro: (Stri
             Text("${symbol.removeSuffix("USDT")}/USDT", color = Smh.ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Text("${settings.iv} · ${tf.label}", color = Smh.mute, fontSize = 12.sp, maxLines = 1)
         }
-        BannerAd(g.ads, AdIds.bannerChart)
         Column(Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = Dimens.screen)) {
             if (view == null) {
                 Spacer(Modifier.height(24.dp))
@@ -175,7 +172,7 @@ fun CoinScreen(g: AppGraph, symbol: String, onBack: () -> Unit, onOpenPro: (Stri
             Spacer(Modifier.height(10.dp))
             SmhButton(
                 if (running) "Simulating…" else if (sim == null) "Simulate 20 runs" else "Simulate again",
-                { if (activity != null) g.ads.showRewarded(activity) { startSim() } else startSim() },
+                { startSim() },
                 Modifier.fillMaxWidth().testTag("simulate"), enabled = !running,
                 icon = { Icon(Icons.Filled.PlayArrow, contentDescription = null); Spacer(Modifier.width(6.dp)) },
             )
@@ -184,7 +181,7 @@ fun CoinScreen(g: AppGraph, symbol: String, onBack: () -> Unit, onOpenPro: (Stri
                 val done = if (running) progress.value.toInt().coerceAtMost(20) else if (r != null) 20 else 0
                 val ups = r?.paths?.take(done)?.count { it[tf.horizon] > it[0] } ?: 0
                 Text(
-                    if (r == null) "Watch a short ad, then see 20 possible futures" else "Run ${minOf(done + if (running) 1 else 0, 20)}/20 · $ups up · ${done - ups} down",
+                    if (r == null) "See 20 possible futures" else "Run ${minOf(done + if (running) 1 else 0, 20)}/20 · $ups up · ${done - ups} down",
                     color = Smh.mute, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp),
                 )
             }
@@ -216,7 +213,7 @@ fun CoinScreen(g: AppGraph, symbol: String, onBack: () -> Unit, onOpenPro: (Stri
                     ),
                 )
             }
-            Tabs(listOf("Report", "Backtest", "Indicators"), tab) { t -> if (t != tab) { g.ads.onUserAction(activity); tab = t } }
+            Tabs(listOf("Report", "Backtest", "Indicators"), tab) { t -> tab = t }
             AnimatedContent(targetState = tab, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) }, label = "tab") { t ->
                 Column {
                     when (t) {
@@ -232,6 +229,7 @@ fun CoinScreen(g: AppGraph, symbol: String, onBack: () -> Unit, onOpenPro: (Stri
             )
             }
         }
+        BannerAd(g.ads, AdIds.bannerChart)
     }
 }
 

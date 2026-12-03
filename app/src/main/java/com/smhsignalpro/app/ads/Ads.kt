@@ -3,19 +3,12 @@ package com.smhsignalpro.app.ads
 import android.app.Activity
 import android.content.Context
 import com.google.android.gms.ads.AdError
-import com.google.android.gms.ads.AdListener
-import com.google.android.gms.ads.AdLoader
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.FullScreenContentCallback
 import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.MobileAds
+import com.google.android.gms.ads.RequestConfiguration
 import com.google.android.gms.ads.appopen.AppOpenAd
-import com.google.android.gms.ads.interstitial.InterstitialAd
-import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
-import com.google.android.gms.ads.nativead.NativeAd
-import com.google.android.gms.ads.nativead.NativeAdOptions
-import com.google.android.gms.ads.rewarded.RewardedAd
-import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 import com.google.android.ump.ConsentInformation
 import com.google.android.ump.ConsentRequestParameters
 import com.google.android.ump.UserMessagingPlatform
@@ -31,8 +24,9 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * All ad formats in one place: consent (UMP), app open, banners, interstitial,
- * rewarded and native. Unity Ads serves through AdMob mediation, so no Unity
+ * Light ad setup: consent (UMP), one app-open ad on a fresh start (at most once
+ * every 4 hours) and two small banners. No interstitials, rewarded or native ads,
+ * so ads never interrupt using the app. Ads are limited to the PG content rating. Unity Ads serves through AdMob mediation, so no Unity
  * code is needed here beyond the adapter dependency.
  */
 class Ads(
@@ -41,7 +35,7 @@ class Ads(
     private val logs: Logs,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    private val pacer = AdPacer()
+    private val prefs by lazy { app.getSharedPreferences("ads", Context.MODE_PRIVATE) }
     private val initStarted = AtomicBoolean(false)
 
     private val _ready = MutableStateFlow(false)
@@ -51,17 +45,10 @@ class Ads(
     private val _privacyOptionsRequired = MutableStateFlow(false)
     val privacyOptionsRequired: StateFlow<Boolean> = _privacyOptionsRequired.asStateFlow()
 
-    private val _natives = MutableStateFlow<List<NativeAd>>(emptyList())
-    val natives: StateFlow<List<NativeAd>> = _natives.asStateFlow()
 
-    private var interstitial: InterstitialAd? = null
-    private var interstitialLoading = false
-    private var rewarded: RewardedAd? = null
-    private var rewardedLoading = false
     private var appOpen: AppOpenAd? = null
     private var appOpenLoadedAt = 0L
     private var appOpenLoading = false
-    private var nativeLoading = false
 
     @Volatile var showingFullScreen = false
         private set
@@ -113,10 +100,13 @@ class Ads(
     private fun initialize() {
         if (!initStarted.compareAndSet(false, true)) return
         scope.launch {
+            MobileAds.setRequestConfiguration(
+                RequestConfiguration.Builder().setMaxAdContentRating(RequestConfiguration.MAX_AD_CONTENT_RATING_PG).build(),
+            )
             withContext(Dispatchers.IO) { MobileAds.initialize(app) {} }
             withContext(Dispatchers.Main) {
                 _ready.value = true
-                loadAppOpen(); loadInterstitial(); loadRewarded(); loadNatives()
+                loadAppOpen()
             }
         }
     }
@@ -142,88 +132,22 @@ class Ads(
     fun showAppOpen(activity: Activity, onDone: () -> Unit) {
         if (activity.isFinishing || activity.isDestroyed) { onDone(); return }
         val ad = appOpen
-        if (ad == null || !appOpenAvailable() || showingFullScreen || !pacer.canShowAppOpen(clock())) { loadAppOpen(); onDone(); return }
+        if (ad == null || !appOpenAvailable() || showingFullScreen || clock() - prefs.getLong("lastAppOpen", 0L) < APP_OPEN_GAP_MS) { loadAppOpen(); onDone(); return }
         ad.fullScreenContentCallback = fullScreenCallback({ appOpen = null; loadAppOpen() }, onDone)
         showingFullScreen = true
         ad.show(activity)
     }
 
-    // ------------------------------------------------------------------ interstitial
-
-    private fun loadInterstitial() {
-        if (!_ready.value || interstitialLoading || interstitial != null) return
-        interstitialLoading = true
-        InterstitialAd.load(app, AdIds.interstitial, request(), object : InterstitialAdLoadCallback() {
-            override fun onAdLoaded(ad: InterstitialAd) { interstitial = ad; interstitialLoading = false }
-            override fun onAdFailedToLoad(error: LoadAdError) { interstitialLoading = false }
-        })
-    }
-
-    /**
-     * Call on each navigation action (opening a coin, switching a tab). Shows an
-     * interstitial only when the pacer allows it.
-     */
-    fun onUserAction(activity: Activity?) {
-        if (activity == null || !_ready.value || showingFullScreen) return
-        if (!pacer.onAction(clock())) return
-        val ad = interstitial ?: run { loadInterstitial(); return }
-        ad.fullScreenContentCallback = fullScreenCallback({ interstitial = null; loadInterstitial() }, {})
-        showingFullScreen = true
-        ad.show(activity)
-    }
-
-    // ------------------------------------------------------------------ rewarded
-
-    private fun loadRewarded() {
-        if (!_ready.value || rewardedLoading || rewarded != null) return
-        rewardedLoading = true
-        RewardedAd.load(app, AdIds.rewarded, request(), object : RewardedAdLoadCallback() {
-            override fun onAdLoaded(ad: RewardedAd) { rewarded = ad; rewardedLoading = false }
-            override fun onAdFailedToLoad(error: LoadAdError) { rewardedLoading = false }
-        })
-    }
-
-    fun rewardedReady(): Boolean = rewarded != null
-
-    /**
-     * Shows the rewarded ad. [onReward] runs when the user earns the reward.
-     * If no ad is available the feature still runs, so users are never blocked.
-     */
-    fun showRewarded(activity: Activity, onReward: () -> Unit) {
-        val ad = rewarded
-        if (ad == null || !_ready.value || showingFullScreen) { loadRewarded(); onReward(); return }
-        var earned = false
-        ad.fullScreenContentCallback = fullScreenCallback({ rewarded = null; loadRewarded() }, { if (earned) onReward() })
-        showingFullScreen = true
-        ad.show(activity) { earned = true }
-    }
-
-    // ------------------------------------------------------------------ native
-
-    fun loadNatives() {
-        if (!_ready.value || nativeLoading || _natives.value.size >= 3) return
-        nativeLoading = true
-        val loader = AdLoader.Builder(app, AdIds.native)
-            .forNativeAd { ad -> _natives.value = _natives.value + ad }
-            .withAdListener(object : AdListener() {
-                override fun onAdFailedToLoad(error: LoadAdError) { nativeLoading = false }
-                override fun onAdLoaded() { nativeLoading = false }
-            })
-            .withNativeAdOptions(NativeAdOptions.Builder().setAdChoicesPlacement(NativeAdOptions.ADCHOICES_TOP_RIGHT).build())
-            .build()
-        loader.loadAds(request(), 3)
-    }
-
-    fun destroyNatives() {
-        for (n in _natives.value) n.destroy()
-        _natives.value = emptyList()
-    }
-
     // ------------------------------------------------------------------ shared
 
     private fun fullScreenCallback(onGone: () -> Unit, onDone: () -> Unit) = object : FullScreenContentCallback() {
-        override fun onAdShowedFullScreenContent() { pacer.onFullScreenShown(clock()) }
+        override fun onAdShowedFullScreenContent() { prefs.edit().putLong("lastAppOpen", clock()).apply() }
         override fun onAdDismissedFullScreenContent() { showingFullScreen = false; onGone(); onDone() }
         override fun onAdFailedToShowFullScreenContent(error: AdError) { showingFullScreen = false; onGone(); onDone() }
+    }
+
+    companion object {
+        /** At most one app-open ad every 4 hours. */
+        const val APP_OPEN_GAP_MS = 4 * 3_600_000L
     }
 }

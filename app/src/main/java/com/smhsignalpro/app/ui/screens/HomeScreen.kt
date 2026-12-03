@@ -69,7 +69,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.smhsignalpro.app.AppGraph
 import com.smhsignalpro.app.ads.AdIds
 import com.smhsignalpro.app.ads.BannerAd
-import com.smhsignalpro.app.ads.NativeAdCard
 import com.smhsignalpro.app.core.CoinView
 import com.smhsignalpro.app.core.Scanner
 import com.smhsignalpro.app.core.Timeframe
@@ -80,35 +79,23 @@ import com.smhsignalpro.app.ui.components.StatusChip
 import com.smhsignalpro.app.ui.theme.Smh
 import kotlinx.coroutines.delay
 
-private sealed interface Row0 {
-    data class Coin(val v: CoinView) : Row0
-    data class Ad(val index: Int) : Row0
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(g: AppGraph, onOpen: (String) -> Unit) {
     val st by g.scanner.state.collectAsStateWithLifecycle()
     val settings by g.scanner.settings.collectAsStateWithLifecycle()
     val history by g.scanner.history.collectAsStateWithLifecycle()
-    val natives by g.ads.natives.collectAsStateWithLifecycle()
     val prices by g.scanner.livePrice.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var onlySignals by rememberSaveable { mutableStateOf(false) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(1000); now = System.currentTimeMillis() } }
-    LaunchedEffect(Unit) { g.ads.loadNatives() }
 
     val live = g.scanner.liveStats(history)
     val q = query.trim().uppercase()
     var coins = st.coins
     if (onlySignals) coins = coins.filter { it.isSignal }
     if (q.isNotEmpty()) coins = coins.filter { it.symbol.contains(q) }
-    val rows = ArrayList<Row0>()
-    coins.forEachIndexed { i, c ->
-        rows.add(Row0.Coin(c))
-        if ((i + 1) % 8 == 0 && natives.isNotEmpty()) rows.add(Row0.Ad((i + 1) / 8 - 1))
-    }
 
     Column(Modifier.fillMaxSize()) {
         // header
@@ -171,7 +158,7 @@ fun HomeScreen(g: AppGraph, onOpen: (String) -> Unit) {
         LaunchedEffect(pulled) { if (pulled) { delay(1200); if (!g.scanner.state.value.scanning) pulled = false } }
         PullToRefreshBox(isRefreshing = pulled, onRefresh = { pulled = true; g.scanner.scanNow() }, modifier = Modifier.weight(1f)) {
             LazyColumn(Modifier.fillMaxSize().testTag("coinList"), contentPadding = PaddingValues(horizontal = Dimens.screen, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (rows.isEmpty()) {
+                if (coins.isEmpty()) {
                     item(key = "empty") {
                         EmptyState(
                             when {
@@ -183,11 +170,8 @@ fun HomeScreen(g: AppGraph, onOpen: (String) -> Unit) {
                         )
                     }
                 }
-                items(rows, key = { r -> when (r) { is Row0.Coin -> r.v.symbol; is Row0.Ad -> "ad${r.index}" } }) { r ->
-                    when (r) {
-                        is Row0.Coin -> CoinRow(r.v, prices[r.v.symbol], Modifier.animateItem()) { onOpen(r.v.symbol) }
-                        is Row0.Ad -> natives.getOrNull(r.index % natives.size.coerceAtLeast(1))?.let { NativeAdCard(it, Modifier.animateItem()) }
-                    }
+                items(coins, key = { it.symbol }) { c ->
+                    CoinRow(c, prices[c.symbol], Modifier.animateItem()) { onOpen(c.symbol) }
                 }
             }
         }

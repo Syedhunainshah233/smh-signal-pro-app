@@ -4,7 +4,6 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
@@ -81,8 +80,6 @@ import androidx.lifecycle.Lifecycle
 class MainActivity : ComponentActivity() {
 
     private val pendingSymbol = mutableStateOf<String?>(null)
-    private var stoppedAt = 0L
-    private var started = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -123,22 +120,6 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         intent.getStringExtra(EXTRA_SYMBOL)?.let { pendingSymbol.value = it }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        // App-open ad when returning after at least 30 s away (not on the very first start), once we are in front.
-        if (started && stoppedAt > 0 && SystemClock.elapsedRealtime() - stoppedAt > 30_000) {
-            stoppedAt = 0
-            graph.ads.showAppOpen(this) {}
-        }
-        started = true
-    }
-
-    override fun onStop() {
-        super.onStop()
-        // Ignore stops caused by our own full-screen ads (the ad activity covers this one).
-        if (!graph.ads.isShowingFullScreen) stoppedAt = SystemClock.elapsedRealtime()
     }
 
     companion object {
@@ -211,7 +192,6 @@ private fun AppRoot(pendingSymbol: String?, consumed: () -> Unit) {
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val g = LocalContext.current.graph
-    val activity = LocalActivity.current
 
     LaunchedEffect(pendingSymbol) {
         if (pendingSymbol != null) { openCoin(nav, pendingSymbol); consumed() }
@@ -223,7 +203,6 @@ private fun AppRoot(pendingSymbol: String?, consumed: () -> Unit) {
             if (route in TABS.map { it.route }) {
                 BottomBar(route) { t ->
                     if (route != t.route) {
-                        g.ads.onUserAction(activity)
                         nav.navigate(t.route) { popUpTo("home") { saveState = true }; launchSingleTop = true; restoreState = true }
                     }
                 }
@@ -238,7 +217,7 @@ private fun AppRoot(pendingSymbol: String?, consumed: () -> Unit) {
             exitTransition = { fadeOut(tween(180)) },
         ) {
             composable("home") {
-                HomeScreen(g, onOpen = { s -> g.ads.onUserAction(activity); openCoin(nav, s) })
+                HomeScreen(g, onOpen = { s -> openCoin(nav, s) })
             }
             composable(
                 "coin/{symbol}",
@@ -247,7 +226,7 @@ private fun AppRoot(pendingSymbol: String?, consumed: () -> Unit) {
                 popExitTransition = { slideOutHorizontally(tween(220)) { it / 3 } + fadeOut(tween(220)) },
             ) { back ->
                 val symbol = back.arguments?.getString("symbol") ?: return@composable
-                CoinScreen(g, symbol, onBack = { nav.popBackStack() }, onOpenPro = { s -> g.ads.onUserAction(activity); nav.navigate("pro/$s") { launchSingleTop = true } })
+                CoinScreen(g, symbol, onBack = { nav.popBackStack() }, onOpenPro = { s -> nav.navigate("pro/$s") { launchSingleTop = true } })
             }
             composable(
                 "pro/{symbol}",
@@ -258,7 +237,7 @@ private fun AppRoot(pendingSymbol: String?, consumed: () -> Unit) {
                 val symbol = back.arguments?.getString("symbol") ?: return@composable
                 ProChartScreen(g, symbol, onBack = { nav.popBackStack() })
             }
-            composable("paper") { PaperScreen(g, onOpenPro = { s -> g.ads.onUserAction(activity); nav.navigate("pro/$s") { launchSingleTop = true } }) }
+            composable("paper") { PaperScreen(g, onOpenPro = { s -> nav.navigate("pro/$s") { launchSingleTop = true } }) }
             composable("track") { TrackScreen(g) }
             composable("logs") { LogsScreen(g) }
             composable("settings") { SettingsScreen(g) }
