@@ -88,4 +88,23 @@ class ParseTest {
         assertNull(Parse.klineEvent("not json"))
         assertNull(Parse.klineEvent("""{"k":{"t":1,"o":"x"}}"""))
     }
+
+    @Test
+    fun intervalsInMilliseconds() {
+        assertEquals(900_000L, intervalMs("15m"))
+        assertEquals(3_600_000L, intervalMs("1h"))
+        assertEquals(14_400_000L, intervalMs("4h"))
+        assertEquals(86_400_000L, intervalMs("1d"))
+        assertEquals(0L, intervalMs("x"))
+    }
+
+    @Test
+    fun pagesJoinInOrderWithoutDuplicates() {
+        fun c(t: Long, p: Double) = com.smhsignalpro.app.engine.Candle(t, p, p, p, p, 1.0, p, 0.5)
+        val older = listOf(c(1, 1.0), c(2, 2.0), c(3, 3.0))
+        val newer = listOf(c(3, 30.0), c(4, 4.0))
+        val j = joinPages(older, newer)
+        assertEquals(listOf(1L, 2L, 3L, 4L), j.map { it.t })
+        assertEquals(30.0, j[2].c, 0.0)
+    }
 }

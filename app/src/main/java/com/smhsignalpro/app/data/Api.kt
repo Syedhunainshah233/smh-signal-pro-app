@@ -2,6 +2,8 @@ package com.smhsignalpro.app.data
 
 import com.smhsignalpro.app.engine.Candle
 import com.smhsignalpro.app.engine.Js
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
@@ -190,6 +192,20 @@ object Parse {
 }
 
 /** Binance + macro endpoints used by the scanner. */
+/** Joins two kline pages by open time, without duplicates (the newer copy wins). */
+fun joinPages(older: List<Candle>, newer: List<Candle>): List<Candle> {
+    val m = java.util.TreeMap<Long, Candle>()
+    for (c in older) m[c.t] = c
+    for (c in newer) m[c.t] = c
+    return m.values.toList()
+}
+
+/** Binance interval like "15m", "1h", "1d", "1w" in milliseconds; 0 if unknown. */
+fun intervalMs(iv: String): Long {
+    val n = iv.dropLast(1).toLongOrNull() ?: return 0
+    return n * when (iv.last()) { 'm' -> 60_000L; 'h' -> 3_600_000L; 'd' -> 86_400_000L; 'w' -> 604_800_000L; else -> return 0 }
+}
+
 class Api(private val net: Net) {
     suspend fun allTickers(): List<Ticker> = Parse.tickers(net.spot("/api/v3/ticker/24hr"))
 
@@ -198,13 +214,25 @@ class Api(private val net: Net) {
     suspend fun klines(symbol: String, iv: String, limit: Int): List<Candle> = Parse.klines(net.spot("/api/v3/klines?symbol=$symbol&interval=$iv&limit=$limit"))
 
     /** Up to [total] most recent candles, paging back 1000 at a time. */
-    suspend fun klinesHistory(symbol: String, iv: String, total: Int): List<Candle> {
-        var out = Parse.klines(net.spot("/api/v3/klines?symbol=$symbol&interval=$iv&limit=1000"))
+    /**
+     * The last [total] candles. The first two pages (2000 candles) are fetched at the
+     * same time instead of one after another, which halves the wait on first load.
+     */
+    suspend fun klinesHistory(symbol: String, iv: String, total: Int, now: Long = System.currentTimeMillis()): List<Candle> {
+        val base = "/api/v3/klines?symbol=$symbol&interval=$iv&limit=1000"
+        val ivMs = intervalMs(iv)
+        var out: List<Candle> = if (total > 1000 && ivMs > 0) coroutineScope {
+            // 990 candles back so the two pages overlap a little even if the clocks differ.
+            val older = async { Parse.klines(net.spot("$base&endTime=${now - 990 * ivMs}")) }
+            val latest = async { Parse.klines(net.spot(base)) }
+            joinPages(older.await(), latest.await())
+        } else Parse.klines(net.spot(base))
         while (out.size in 1 until total) {
-            val older = Parse.klines(net.spot("/api/v3/klines?symbol=$symbol&interval=$iv&limit=1000&endTime=${out.first().t - 1}"))
+            val older = Parse.klines(net.spot("$base&endTime=${out.first().t - 1}"))
             if (older.isEmpty()) break
-            out = older + out
-            if (older.size < 1000) break
+            val before = out.size
+            out = joinPages(older, out)
+            if (older.size < 1000 || out.size == before) break
         }
         return out.takeLast(total)
     }

@@ -337,6 +337,10 @@ class Scanner(
 
             val sem = Semaphore(6)
             val ok = java.util.concurrent.atomic.AtomicInteger()
+            // First load: show each coin as soon as its candles are in, instead of after the whole scan.
+            val firstLoad = !_state.value.loadedOnce
+            previewOpen = firstLoad
+            val lastPreview = java.util.concurrent.atomic.AtomicLong(0)
             coroutineScope {
                 syms.map { s ->
                     async {
@@ -356,6 +360,9 @@ class Scanner(
                                 px[s] = merged.last().c
                                 paper?.onCandles(s, merged.takeLast(200), t.candleMs)
                                 ok.incrementAndGet()
+                                val now = clock()
+                                val prev = lastPreview.get()
+                                if (firstLoad && now - prev >= PREVIEW_MS && lastPreview.compareAndSet(prev, now)) scope.launch { previewList() }
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
@@ -365,7 +372,9 @@ class Scanner(
                     }
                 }.awaitAll()
             }
+            previewOpen = false
             if (gen != generation) return
+            if (firstLoad) previewList(force = true)
             logs.add(LogKind.BT, "${ok.get()}/${syms.size} coins loaded and backtested on up to $HISTORY candles each (${_settings.value.plan.title} plan), with HMM, GARCH, Hurst and meta-model checks.")
 
             val cands = mutex.withLock {
@@ -391,6 +400,7 @@ class Scanner(
             logs.add(LogKind.ERR, "Scan failed: ${e.message}")
             _state.update { it.copy(error = msg) }
         } finally {
+            previewOpen = false
             _state.update { it.copy(scanning = false) }
         }
     }
@@ -532,7 +542,20 @@ class Scanner(
     /** Port of `rescore`: model, rules, signal list, new/dropped signals. */
     suspend fun rescore(verbose: Boolean) = rescoreMutex.withLock { rescoreLocked(verbose) }
 
-    private suspend fun rescoreLocked(verbose: Boolean) {
+    /**
+     * Publishes the coins loaded so far while the first scan is still running. No signals
+     * yet: those need the order book, higher timeframe and futures checks, so every card
+     * says "checking…" until the scan completes. Skipped if a rescore is already running.
+     */
+    private suspend fun previewList(force: Boolean = false) {
+        if (force) rescoreMutex.lock() else if (!previewOpen || !rescoreMutex.tryLock()) return
+        try { if (force || previewOpen) rescoreLocked(verbose = false, preview = true) } finally { rescoreMutex.unlock() }
+    }
+
+    /** True only while the first scan is loading candles; a late preview must never overwrite real results. */
+    @Volatile private var previewOpen = false
+
+    private suspend fun rescoreLocked(verbose: Boolean, preview: Boolean = false) {
         val s = _settings.value
         val t = tf
         val rng = SystemRng()
@@ -552,9 +575,10 @@ class Scanner(
                 val edir = when (d0.dir) { "UP" -> 1; "DOWN" -> -1; else -> if (score >= 0) 1 else -1 }
                 val eb = c.edgeBase
                 val bt = c.bt
-                val edge = if (eb != null && bt != null) EdgeModel.edge(eb, bt, edir, s.plan, maxOf(2, universe.size * 2), s.mode.minBucket) else null
+                val edge = if (!preview && eb != null && bt != null) EdgeModel.edge(eb, bt, edir, s.plan, maxOf(2, universe.size * 2), s.mode.minBucket) else null
                 val flow = flowOf(sym)
-                val d = forced[sym]?.let { fd -> d0.copy(dir = fd, why = "") } ?: Gates.refine(d0, edge, flow, s.mode.gates)
+                val d = if (preview) d0.copy(dir = null, why = "higher timeframe not checked yet")
+                else forced[sym]?.let { fd -> d0.copy(dir = fd, why = "") } ?: Gates.refine(d0, edge, flow, s.mode.gates)
                 views.add(
                     CoinView(
                         sym, c.candles, ind, tickers[sym], reg, w, f, score, upP, d, pattern, c.bt, c.book, c.htf, c.deriv, funding[sym], whaleFlow(sym), liqFlow(sym),
@@ -574,6 +598,11 @@ class Scanner(
         }
         val signals = views.filter { it.isSignal }.sortedWith(compareByDescending<CoinView> { it.rate ?: 0.0 }.thenByDescending { it.decision.conv })
         val sorted = views.sortedWith(compareByDescending<CoinView> { it.isSignal }.thenByDescending { it.rate ?: 0.0 })
+        if (preview) {
+            if (_state.value.loadedOnce) return
+            _state.update { it.copy(coins = sorted, signals = emptyList()) }
+            return
+        }
         val now = signals.map { it.symbol }.toSet()
         for (v in signals) if (v.symbol !in prevSignals) {
             if (!verbose) logs.add(LogKind.SIG, "New signal: ${v.symbol} ${Words.call(v.decision.dir)} (backtest ${Fmt.fixed(v.rate ?: 0.0, 0)}%, conviction ${v.decision.conv})")
@@ -928,6 +957,8 @@ class Scanner(
     companion object {
         /** Candles kept per coin: 2000 gives the backtest 25+ trades per side (v1.1). */
         const val HISTORY = 2000
+        /** How often the list refreshes while the first scan is still loading. */
+        const val PREVIEW_MS = 700L
 
         const val ONCHAIN_BTC = 100
 
