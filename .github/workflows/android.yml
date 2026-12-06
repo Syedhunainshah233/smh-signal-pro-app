@@ -86,6 +86,23 @@ jobs:
           done
           echo "::notice::Release build keeps all 5 JavaScript bridge methods"
 
+      - name: Check no outdated SDKs ship in release (Play warns about old ones)
+        if: success()
+        run: |
+          ./gradlew --no-daemon -q :app:dependencies --configuration releaseRuntimeClasspath > deps.txt
+          python3 - <<'PY'
+          import re, sys
+          txt = open("deps.txt").read()
+          got = set()
+          for m in re.finditer(r"androidx\.fragment:fragment:(\S+)(?: -> (\S+))?", txt):
+              got.add(m.group(2) or m.group(1))
+          print("fragment resolved to:", sorted(got))
+          old = [v for v in got if tuple(int(x) for x in re.findall(r"\d+", v)[:2]) < (1, 8)]
+          if not got or old:
+              print(f"::error::Release ships an outdated androidx.fragment {sorted(got)}"); sys.exit(1)
+          print(f"::notice::Release uses androidx.fragment {sorted(got)}")
+          PY
+
       - name: Check release signing
         if: success()
         run: |
