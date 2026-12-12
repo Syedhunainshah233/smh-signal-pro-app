@@ -189,6 +189,7 @@ fun shortWhy(why: String): String = when {
     why.contains("trend disagrees") -> "higher timeframe disagrees"
     why.startsWith("factors disagree") -> "factors disagree"
     why.startsWith("higher timeframe not checked") -> "checking…"
+    why.startsWith("risky coin: ") -> why.removePrefix("risky coin: ")
     why.startsWith("technical score") -> "technicals disagree"
     why.startsWith("order flow") -> "order flow against"
     why.startsWith("HMM") -> "regime against"
@@ -260,10 +261,22 @@ private fun CoinRow(v: CoinView, livePrice: Double?, modifier: Modifier, onClick
                 "${v.reg.label} · 24h ${Fmt.pct(chg, 1)}" + (v.decision.cal?.let { " · ${it.n} tested" } ?: ""),
                 color = Smh.mute, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
+            if (v.risk.isNotEmpty()) {
+                Text(
+                    "⚠ High risk: " + v.risk.joinToString(", ") { it.label.lowercase() },
+                    color = Smh.amber, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("risk_${v.symbol}"),
+                )
+            }
         }
         Spacer(Modifier.width(8.dp))
         Column(horizontalAlignment = Alignment.End) {
             if (signal != null) {
+                // A real signal: "SIGNAL" tag, big coloured call and win rate, glowing card.
+                Text(
+                    "SIGNAL", color = Smh.bg, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1,
+                    modifier = Modifier.background(Smh.dir(signal), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 1.dp).testTag("signalTag"),
+                )
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.alpha(glow)) {
                     Text(Words.call(signal), color = Smh.dir(signal), fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
                     Spacer(Modifier.width(8.dp))
@@ -271,13 +284,17 @@ private fun CoinRow(v: CoinView, livePrice: Double?, modifier: Modifier, onClick
                 }
                 Text("backtest win rate", color = Smh.mute, fontSize = 11.sp, maxLines = 1)
             } else {
-                val lean = if (v.score >= 0) "UP" else "DOWN"
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(Words.lean(v.score), color = Smh.dir(lean).copy(alpha = .7f), fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1)
-                    Spacer(Modifier.width(6.dp))
-                    Text(v.rate?.let { "${Fmt.fixed(it, 0)}%" } ?: "–", color = Smh.dir(lean).copy(alpha = .7f), fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1)
-                }
-                Text(shortWhy(v.decision.why), color = Smh.dim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 170.dp))
+                // Not a signal: plain grey text, so it can never be mistaken for one.
+                Text(
+                    if (v.checking) "Checking…" else "No signal",
+                    color = Smh.mute, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1,
+                    modifier = Modifier.testTag("noSignal"),
+                )
+                val lean = "Leans ${Words.lean(v.score).lowercase()}" + (v.rate?.let { " ${Fmt.fixed(it, 0)}%" } ?: "")
+                Text(
+                    if (v.checking) lean else "$lean · ${shortWhy(v.decision.why)}",
+                    color = Smh.dim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 190.dp),
+                )
             }
         }
     }

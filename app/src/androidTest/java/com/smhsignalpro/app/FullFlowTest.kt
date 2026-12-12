@@ -148,6 +148,9 @@ class FullFlowTest {
         val hist0 = g.scanner.history.value.size
         runBlocking { g.scanner.forceSignalForTest("SOLUSDT", "DOWN") }
         rule.waitUntilAtLeastOneExists(hasText("BEARISH"), 5_000)
+        // only the real signal carries the SIGNAL tag; every other card says "No signal"
+        rule.waitUntilExactlyOneExists(hasTestTag("signalTag"), 5_000)
+        rule.waitUntilAtLeastOneExists(hasTestTag("noSignal"), 5_000)
         rule.waitUntil(5_000) { SignalSound.plays == before + 1 }
         rule.waitUntil(5_000) { g.scanner.history.value.size == hist0 + 1 }
         rule.waitUntil(5_000) { g.paper.account.value.open.any { it.symbol == "SOLUSDT" && it.side == -1 && it.source == "auto" } }

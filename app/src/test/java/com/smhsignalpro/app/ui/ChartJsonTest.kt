@@ -45,5 +45,6 @@ class ChartJsonTest {
         assertEquals("below your accuracy", com.smhsignalpro.app.ui.screens.shortWhy("backtest 52% < 60% target"))
         assertEquals("higher timeframe disagrees", com.smhsignalpro.app.ui.screens.shortWhy("1h trend disagrees (+0.30)"))
         assertEquals("no clear edge", com.smhsignalpro.app.ui.screens.shortWhy(""))
+        assertEquals("new listing, too little history", com.smhsignalpro.app.ui.screens.shortWhy("risky coin: new listing, too little history"))
     }
 }

@@ -88,6 +88,10 @@ data class CoinView(
     val flow: FlowEdge? = null,
     /** Per-candle volatility for simulations: GARCH forecast when available. */
     val simVol: Double = ind.vol,
+    /** Risk warnings; any flag blocks signals for the coin. */
+    val risk: List<Risk.Flag> = emptyList(),
+    /** True while the first scan is still running and this coin is not fully checked. */
+    val checking: Boolean = false,
 ) {
     val base: String get() = symbol.removeSuffix("USDT")
     val isSignal: Boolean get() = decision.dir != null
@@ -147,6 +151,8 @@ class Scanner(
         var htfAt: Long = 0
         var deriv: Deriv? = null
         var edgeBase: EdgeBase? = null
+        /** Binance returned less history than asked for: a recent listing. */
+        var listedShort = false
     }
 
     private data class Ev(val t: Long, val usd: Double, val buy: Boolean)
@@ -356,6 +362,7 @@ class Scanner(
                                 mutex.withLock {
                                     val c = coins.getOrPut(s) { Coin(s) }
                                     c.candles = merged; c.ind = ind; c.bt = bt; c.edgeBase = eb
+                                    if (existing.isEmpty()) c.listedShort = k.size < HISTORY
                                 }
                                 px[s] = merged.last().c
                                 paper?.onCandles(s, merged.takeLast(200), t.candleMs)
@@ -577,12 +584,14 @@ class Scanner(
                 val bt = c.bt
                 val edge = if (!preview && eb != null && bt != null) EdgeModel.edge(eb, bt, edir, s.plan, maxOf(2, universe.size * 2), s.mode.minBucket) else null
                 val flow = flowOf(sym)
-                val d = if (preview) d0.copy(dir = null, why = "higher timeframe not checked yet")
+                val risk = Risk.flags(c.listedShort, tickers[sym]?.quoteVolume, tickers[sym]?.changePct)
+                val d1 = if (preview) d0.copy(dir = null, why = "higher timeframe not checked yet")
                 else forced[sym]?.let { fd -> d0.copy(dir = fd, why = "") } ?: Gates.refine(d0, edge, flow, s.mode.gates)
+                val d = if (forced[sym] == null && d1.dir != null && risk.isNotEmpty()) d1.copy(dir = null, why = "risky coin: ${risk.first().why}") else d1
                 views.add(
                     CoinView(
                         sym, c.candles, ind, tickers[sym], reg, w, f, score, upP, d, pattern, c.bt, c.book, c.htf, c.deriv, funding[sym], whaleFlow(sym), liqFlow(sym),
-                        edge = edge, flow = flow, simVol = eb?.garchSigma ?: ind.vol,
+                        edge = edge, flow = flow, simVol = eb?.garchSigma ?: ind.vol, risk = risk, checking = preview,
                     ),
                 )
                 if (verbose && (d.dir != null || Math.abs(score) >= .1 || universe.size <= 40)) {

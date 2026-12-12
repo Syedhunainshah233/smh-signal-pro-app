@@ -258,10 +258,13 @@ private fun CallHeader(v: CoinView, price: Double) {
         val lean = d.dir ?: if (v.score >= 0) "UP" else "DOWN"
         val col = if (d.dir != null) Smh.dir(d.dir) else Smh.dir(lean).copy(alpha = .6f)
         Column(horizontalAlignment = Alignment.End) {
-            Text(Words.call(d.dir), color = if (d.dir != null) col else Smh.mute, fontSize = if (d.dir != null) 28.sp else 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.testTag("call"))
+            Text(
+                if (d.dir != null) Words.call(d.dir) else if (v.checking) "CHECKING…" else "NO SIGNAL",
+                color = if (d.dir != null) col else Smh.mute, fontSize = if (d.dir != null) 28.sp else 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.testTag("call"),
+            )
             Text(
                 cal?.let { "${Fmt.fixed(it.wr, 0)}%" } ?: "${Fmt.fixed(if (v.score >= 0) v.upP else 100 - v.upP, 0)}%",
-                color = col, fontSize = 30.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                color = if (d.dir != null) col else Smh.dim, fontSize = if (d.dir != null) 30.sp else 20.sp, fontWeight = FontWeight.Bold, maxLines = 1,
             )
         }
     }
@@ -272,6 +275,13 @@ private fun CallHeader(v: CoinView, price: Double) {
         else "${Fmt.fixed(v.upP, 0)}% model chance of a bullish move",
         color = Smh.mute, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
     )
+    if (v.risk.isNotEmpty()) {
+        Text(
+            "⚠ High risk (${v.risk.joinToString(", ") { it.label.lowercase() }}). Signals are blocked for this coin. " +
+                "This app cannot detect rug pulls; only trade coins you have researched.",
+            color = Smh.amber, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(top = 6.dp).testTag("riskNote"),
+        )
+    }
 }
 
 @Composable
