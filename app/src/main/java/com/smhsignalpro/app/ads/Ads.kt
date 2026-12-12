@@ -12,6 +12,7 @@ import com.google.android.gms.ads.appopen.AppOpenAd
 import com.google.android.ump.ConsentInformation
 import com.google.android.ump.ConsentRequestParameters
 import com.google.android.ump.UserMessagingPlatform
+import com.smhsignalpro.app.BuildConfig
 import com.smhsignalpro.app.data.LogKind
 import com.smhsignalpro.app.data.Logs
 import kotlinx.coroutines.CoroutineScope
@@ -64,6 +65,7 @@ class Ads(
 
     /** Shows the consent form when the user's region requires it, then starts the SDK. */
     fun gatherConsent(activity: Activity, onDone: () -> Unit) {
+        if (!BuildConfig.ADS_ENABLED) { logs.add(LogKind.INFO, "Ads are switched off in this version"); onDone(); return }
         if (underUiTest) { logs.add(LogKind.INFO, "UI test run: ads switched off"); onDone(); return }
         val info = UserMessagingPlatform.getConsentInformation(activity)
         val params = ConsentRequestParameters.Builder().setTagForUnderAgeOfConsent(false).build()
@@ -98,6 +100,7 @@ class Ads(
     }
 
     private fun initialize() {
+        if (!BuildConfig.ADS_ENABLED) return
         if (!initStarted.compareAndSet(false, true)) return
         scope.launch {
             MobileAds.setRequestConfiguration(

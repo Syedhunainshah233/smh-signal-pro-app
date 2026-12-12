@@ -4,11 +4,24 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// Debug builds always use Google's official test ads. Release builds use the real
-// AdMob IDs only when smh.realAds=true in gradle.properties: keep it false until the
-// app is live on Google Play, so testers never generate invalid ad traffic.
-val realAds = (findProperty("smh.realAds") as String?)?.toBoolean() ?: false
-val admobAppReal = "ca-app-pub-8064134362670148~4693175932"
+// Ads are controlled by smh.ads in gradle.properties: off, test or real (see there).
+// Debug builds never get real ads.
+val adsMode = (findProperty("smh.ads") as String?) ?: "off"
+require(adsMode in setOf("off", "test", "real")) { "smh.ads must be off, test or real, not '$adsMode'" }
+val adsEnabled = adsMode != "off"
+val realAds = adsMode == "real"
+
+// Real IDs from the new AdMob account (pub-7604050653942088). Fill these in when the app
+// is created in AdMob; a "real" build refuses to start while any of them is empty.
+val admobAppReal = ""          // ca-app-pub-7604050653942088~xxxxxxxxxx
+val unitAppOpenReal = ""       // ca-app-pub-7604050653942088/xxxxxxxxxx
+val unitBannerHomeReal = ""    // ca-app-pub-7604050653942088/xxxxxxxxxx
+val unitBannerChartReal = ""   // ca-app-pub-7604050653942088/xxxxxxxxxx
+if (realAds) {
+    require(listOf(admobAppReal, unitAppOpenReal, unitBannerHomeReal, unitBannerChartReal).all { it.startsWith("ca-app-pub-7604050653942088") }) {
+        "smh.ads=real needs the real AdMob app ID and ad unit IDs in app/build.gradle.kts"
+    }
+}
 val admobAppTest = "ca-app-pub-3940256099942544~3347511713"
 
 android {
@@ -19,8 +32,8 @@ android {
         applicationId = "com.smhsignalpro.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 12
-        versionName = "1.3.4"
+        versionCode = 13
+        versionName = "1.3.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         testInstrumentationRunnerArguments["useTestStorageService"] = "true"
         vectorDrawables { useSupportLibrary = true }
@@ -43,14 +56,22 @@ android {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
             manifestPlaceholders["admobAppId"] = admobAppTest
+            buildConfigField("boolean", "ADS_ENABLED", adsEnabled.toString())
             buildConfigField("boolean", "REAL_ADS", "false")
+            buildConfigField("String", "UNIT_APP_OPEN", "\"\"")
+            buildConfigField("String", "UNIT_BANNER_HOME", "\"\"")
+            buildConfigField("String", "UNIT_BANNER_CHART", "\"\"")
         }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             manifestPlaceholders["admobAppId"] = if (realAds) admobAppReal else admobAppTest
+            buildConfigField("boolean", "ADS_ENABLED", adsEnabled.toString())
             buildConfigField("boolean", "REAL_ADS", realAds.toString())
+            buildConfigField("String", "UNIT_APP_OPEN", "\"$unitAppOpenReal\"")
+            buildConfigField("String", "UNIT_BANNER_HOME", "\"$unitBannerHomeReal\"")
+            buildConfigField("String", "UNIT_BANNER_CHART", "\"$unitBannerChartReal\"")
             val release = signingConfigs.getByName("release")
             if (release.storeFile != null) signingConfig = release
         }
