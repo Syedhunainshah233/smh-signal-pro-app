@@ -4,8 +4,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// Real AdMob IDs ship only in release builds. Debug builds use Google's official
-// test IDs so development and CI never generate invalid traffic.
+// Debug builds always use Google's official test ads. Release builds use the real
+// AdMob IDs only when smh.realAds=true in gradle.properties: keep it false until the
+// app is live on Google Play, so testers never generate invalid ad traffic.
+val realAds = (findProperty("smh.realAds") as String?)?.toBoolean() ?: false
 val admobAppReal = "ca-app-pub-8064134362670148~4693175932"
 val admobAppTest = "ca-app-pub-3940256099942544~3347511713"
 
@@ -17,8 +19,8 @@ android {
         applicationId = "com.smhsignalpro.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 11
-        versionName = "1.3.3"
+        versionCode = 12
+        versionName = "1.3.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         testInstrumentationRunnerArguments["useTestStorageService"] = "true"
         vectorDrawables { useSupportLibrary = true }
@@ -47,8 +49,8 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            manifestPlaceholders["admobAppId"] = admobAppReal
-            buildConfigField("boolean", "REAL_ADS", "true")
+            manifestPlaceholders["admobAppId"] = if (realAds) admobAppReal else admobAppTest
+            buildConfigField("boolean", "REAL_ADS", realAds.toString())
             val release = signingConfigs.getByName("release")
             if (release.storeFile != null) signingConfig = release
         }
