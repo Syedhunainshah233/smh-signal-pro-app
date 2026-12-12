@@ -61,6 +61,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -227,10 +230,10 @@ private fun CoinRow(v: CoinView, livePrice: Double?, modifier: Modifier, onClick
                 if (signal != null) Modifier.drawBehind {
                     val r = 14.dp.toPx()
                     // soft outer glow: a few widening, fading strokes around the card
-                    for (k in 1..5) {
-                        val spread = k * 2.2.dp.toPx() * (0.6f + 0.4f * breath)
+                    for (k in 1..8) {
+                        val spread = k * 1.6.dp.toPx() * (0.6f + 0.4f * breath)
                         drawRoundRect(
-                            color = glowColor.copy(alpha = (0.16f - k * 0.028f) * (0.45f + 0.55f * breath)),
+                            color = glowColor.copy(alpha = (0.13f - k * 0.015f) * (0.45f + 0.55f * breath)),
                             topLeft = Offset(-spread, -spread),
                             size = Size(size.width + 2 * spread, size.height + 2 * spread),
                             cornerRadius = CornerRadius(r + spread),
@@ -239,14 +242,20 @@ private fun CoinRow(v: CoinView, livePrice: Double?, modifier: Modifier, onClick
                     }
                 } else Modifier,
             )
-            .background(if (signal != null) Smh.panel2 else Smh.panel, RoundedCornerShape(14.dp))
+            .then(
+                // signal cards: soft colour wash from the right, where the call sits
+                if (signal != null) Modifier.background(
+                    Brush.horizontalGradient(listOf(Smh.panel2, Smh.panel2, glowColor.copy(alpha = 0.10f + 0.06f * breath))),
+                    RoundedCornerShape(14.dp),
+                ) else Modifier.background(Smh.panel, RoundedCornerShape(14.dp)),
+            )
             .border(
                 if (signal != null) (1.2f + 0.8f * breath).dp else 1.dp,
                 if (signal != null) glowColor.copy(alpha = 0.45f + 0.55f * breath) else Smh.line,
                 RoundedCornerShape(14.dp),
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
             .testTag("coin_${v.symbol}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -272,15 +281,29 @@ private fun CoinRow(v: CoinView, livePrice: Double?, modifier: Modifier, onClick
         Spacer(Modifier.width(8.dp))
         Column(horizontalAlignment = Alignment.End) {
             if (signal != null) {
-                // A real signal: "SIGNAL" tag, big coloured call and win rate, glowing card.
-                Text(
-                    "SIGNAL", color = Smh.bg, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1,
-                    modifier = Modifier.background(Smh.dir(signal), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 1.dp).testTag("signalTag"),
-                )
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.alpha(glow)) {
-                    Text(Words.call(signal), color = Smh.dir(signal), fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
+                // A real signal: tag, call and win rate in one tidy right-aligned block.
+                val c = Smh.dir(signal)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .background(c.copy(alpha = 0.14f), RoundedCornerShape(50))
+                        .border(1.dp, c.copy(alpha = 0.6f), RoundedCornerShape(50))
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                        .testTag("signalTag"),
+                ) {
+                    Box(Modifier.size(6.dp).alpha(glow).background(c, CircleShape))
+                    Spacer(Modifier.width(5.dp))
+                    Text("SIGNAL", color = c, fontWeight = FontWeight.Bold, fontSize = 10.sp, letterSpacing = 1.sp, maxLines = 1)
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        (if (signal == "UP") "▲ " else "▼ ") + Words.call(signal),
+                        color = c, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1,
+                        modifier = Modifier.padding(bottom = 4.dp),
+                    )
                     Spacer(Modifier.width(8.dp))
-                    Text("${Fmt.fixed(v.rate ?: 0.0, 0)}%", color = Smh.dir(signal), fontWeight = FontWeight.Bold, fontSize = 22.sp, maxLines = 1)
+                    Text("${Fmt.fixed(v.rate ?: 0.0, 0)}%", color = c, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 28.sp, maxLines = 1)
                 }
                 Text("backtest win rate", color = Smh.mute, fontSize = 11.sp, maxLines = 1)
             } else {
