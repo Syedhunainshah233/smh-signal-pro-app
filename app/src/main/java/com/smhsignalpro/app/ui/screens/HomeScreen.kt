@@ -297,11 +297,9 @@ private fun CoinRow(v: CoinView, livePrice: Double?, modifier: Modifier, onClick
                 }
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        (if (signal == "UP") "▲ " else "▼ ") + Words.call(signal),
-                        color = c, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1,
-                        modifier = Modifier.padding(bottom = 4.dp),
-                    )
+                    Text(if (signal == "UP") "▲" else "▼", color = c, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(bottom = 5.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(Words.call(signal), color = c, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, modifier = Modifier.padding(bottom = 4.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("${Fmt.fixed(v.rate ?: 0.0, 0)}%", color = c, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 28.sp, maxLines = 1)
                 }
