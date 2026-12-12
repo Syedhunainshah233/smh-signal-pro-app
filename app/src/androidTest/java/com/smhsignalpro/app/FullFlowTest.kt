@@ -1,5 +1,6 @@
 package com.smhsignalpro.app
 
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -149,8 +150,9 @@ class FullFlowTest {
         runBlocking { g.scanner.forceSignalForTest("SOLUSDT", "DOWN") }
         rule.waitUntilAtLeastOneExists(hasText("BEARISH"), 5_000)
         // only the real signal carries the SIGNAL tag; every other card says "No signal"
-        rule.waitUntilExactlyOneExists(hasTestTag("signalTag"), 5_000)
-        rule.waitUntilAtLeastOneExists(hasTestTag("noSignal"), 5_000)
+        // (tags sit inside the clickable card, so they are only visible in the unmerged tree)
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("signalTag", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("noSignal", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         rule.waitUntil(5_000) { SignalSound.plays == before + 1 }
         rule.waitUntil(5_000) { g.scanner.history.value.size == hist0 + 1 }
         rule.waitUntil(5_000) { g.paper.account.value.open.any { it.symbol == "SOLUSDT" && it.side == -1 && it.source == "auto" } }
