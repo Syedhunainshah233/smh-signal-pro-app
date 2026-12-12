@@ -118,6 +118,7 @@ jobs:
         if: always()
         with:
           name: reports
+          retention-days: 5
           path: |
             build-*.log
             app/build/reports/
@@ -128,6 +129,7 @@ jobs:
         if: success()
         with:
           name: apks-and-bundle
+          retention-days: 5
           path: |
             app/build/outputs/apk/
             app/build/outputs/bundle/
@@ -195,6 +197,7 @@ jobs:
         if: always()
         with:
           name: ui-test-reports
+          retention-days: 5
           path: |
             build-*.log
             app/build/reports/androidTests/
