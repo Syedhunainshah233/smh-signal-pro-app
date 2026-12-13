@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
@@ -192,6 +193,7 @@ private fun AppRoot(pendingSymbol: String?, consumed: () -> Unit) {
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val g = LocalContext.current.graph
+    val activity = LocalActivity.current
 
     LaunchedEffect(pendingSymbol) {
         if (pendingSymbol != null) { openCoin(nav, pendingSymbol); consumed() }
@@ -217,7 +219,7 @@ private fun AppRoot(pendingSymbol: String?, consumed: () -> Unit) {
             exitTransition = { fadeOut(tween(180)) },
         ) {
             composable("home") {
-                HomeScreen(g, onOpen = { s -> openCoin(nav, s); g.ads.onCoinOpened(this@MainActivity) })
+                HomeScreen(g, onOpen = { s -> openCoin(nav, s); g.ads.onCoinOpened(activity) })
             }
             composable(
                 "coin/{symbol}",
