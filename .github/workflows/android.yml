@@ -149,6 +149,7 @@ jobs:
 
       - uses: actions/upload-artifact@v5
         if: success()
+        continue-on-error: true   # the apk-latest branch above already has the files
         with:
           name: apks-and-bundle
           retention-days: 5
