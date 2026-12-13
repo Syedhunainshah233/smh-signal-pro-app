@@ -1,5 +1,6 @@
 package com.smhsignalpro.app.ui.screens
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -104,6 +105,7 @@ private class SimResult(val paths: List<DoubleArray>, val upPct: Double, val med
 
 @Composable
 fun CoinScreen(g: AppGraph, symbol: String, onBack: () -> Unit, onOpenPro: (String) -> Unit = {}) {
+    val activity = LocalActivity.current
     val st by g.scanner.state.collectAsStateWithLifecycle()
     val settings by g.scanner.settings.collectAsStateWithLifecycle()
     val live by g.scanner.live.collectAsStateWithLifecycle()
@@ -171,8 +173,8 @@ fun CoinScreen(g: AppGraph, symbol: String, onBack: () -> Unit, onOpenPro: (Stri
             CallHeader(view, candles.lastOrNull()?.c ?: view.ind.last)
             Spacer(Modifier.height(10.dp))
             SmhButton(
-                if (running) "Simulating…" else if (sim == null) "Simulate 20 runs" else "Simulate again",
-                { startSim() },
+                if (running) "Simulating…" else if (sim == null) "Watch ad & simulate 20 runs" else "Watch ad & simulate again",
+                { if (activity != null) g.ads.showRewarded(activity) { startSim() } else startSim() },
                 Modifier.fillMaxWidth().testTag("simulate"), enabled = !running,
                 icon = { Icon(Icons.Filled.PlayArrow, contentDescription = null); Spacer(Modifier.width(6.dp)) },
             )
@@ -229,7 +231,7 @@ fun CoinScreen(g: AppGraph, symbol: String, onBack: () -> Unit, onOpenPro: (Stri
             )
             }
         }
-        BannerAd(g.ads, AdIds.bannerChart)
+        BannerAd(g.ads, AdIds.bannerBottom)
     }
 }
 

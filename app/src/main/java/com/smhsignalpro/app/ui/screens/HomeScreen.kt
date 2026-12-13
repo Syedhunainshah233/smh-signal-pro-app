@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -71,7 +70,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.smhsignalpro.app.AppGraph
 import com.smhsignalpro.app.ads.AdIds
+import com.smhsignalpro.app.ads.Ads
 import com.smhsignalpro.app.ads.BannerAd
+import com.smhsignalpro.app.ads.NativeAdCard
 import com.smhsignalpro.app.core.CoinView
 import com.smhsignalpro.app.core.Scanner
 import com.smhsignalpro.app.core.Timeframe
@@ -85,6 +86,8 @@ import kotlinx.coroutines.delay
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(g: AppGraph, onOpen: (String) -> Unit) {
+    val natives by g.ads.natives.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { g.ads.loadNatives() }
     val st by g.scanner.state.collectAsStateWithLifecycle()
     val settings by g.scanner.settings.collectAsStateWithLifecycle()
     val history by g.scanner.history.collectAsStateWithLifecycle()
@@ -159,6 +162,7 @@ fun HomeScreen(g: AppGraph, onOpen: (String) -> Unit) {
         var pulled by remember { mutableStateOf(false) }
         LaunchedEffect(st.scanning) { if (!st.scanning) pulled = false }
         LaunchedEffect(pulled) { if (pulled) { delay(1200); if (!g.scanner.state.value.scanning) pulled = false } }
+        BannerAd(g.ads, AdIds.bannerTop, Modifier.testTag("bannerTop"))
         PullToRefreshBox(isRefreshing = pulled, onRefresh = { pulled = true; g.scanner.scanNow() }, modifier = Modifier.weight(1f)) {
             LazyColumn(Modifier.fillMaxSize().testTag("coinList"), contentPadding = PaddingValues(horizontal = Dimens.screen, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (coins.isEmpty()) {
@@ -173,12 +177,17 @@ fun HomeScreen(g: AppGraph, onOpen: (String) -> Unit) {
                         )
                     }
                 }
-                items(coins, key = { it.symbol }) { c ->
-                    CoinRow(c, prices[c.symbol], Modifier.animateItem()) { onOpen(c.symbol) }
+                // a native ad after every 10 coins (only when one has loaded)
+                coins.forEachIndexed { i, c ->
+                    item(key = c.symbol) { CoinRow(c, prices[c.symbol], Modifier.animateItem()) { onOpen(c.symbol) } }
+                    if ((i + 1) % Ads.NATIVE_EVERY == 0 && natives.isNotEmpty()) {
+                        val n = (i + 1) / Ads.NATIVE_EVERY - 1
+                        item(key = "ad$n") { NativeAdCard(natives[n % natives.size], Modifier.animateItem()) }
+                    }
                 }
             }
         }
-        BannerAd(g.ads, AdIds.bannerHome)
+        BannerAd(g.ads, AdIds.bannerBottom)
     }
 }
 

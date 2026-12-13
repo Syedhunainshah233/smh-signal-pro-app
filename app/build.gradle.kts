@@ -11,14 +11,19 @@ require(adsMode in setOf("off", "test", "real")) { "smh.ads must be off, test or
 val adsEnabled = adsMode != "off"
 val realAds = adsMode == "real"
 
-// Real IDs from the new AdMob account (pub-7604050653942088). Fill these in when the app
-// is created in AdMob; a "real" build refuses to start while any of them is empty.
-val admobAppReal = ""          // ca-app-pub-7604050653942088~xxxxxxxxxx
-val unitAppOpenReal = ""       // ca-app-pub-7604050653942088/xxxxxxxxxx
-val unitBannerHomeReal = ""    // ca-app-pub-7604050653942088/xxxxxxxxxx
-val unitBannerChartReal = ""   // ca-app-pub-7604050653942088/xxxxxxxxxx
+// Real IDs from the AdMob account pub-7604050653942088 (app "SMH Signal Pro"). They are
+// compiled in only when smh.ads=real; test and off builds never contain them.
+val admobAppReal = "ca-app-pub-7604050653942088~8768549097"
+val realUnits = mapOf(
+    "UNIT_APP_OPEN" to "ca-app-pub-7604050653942088/5359787120",
+    "UNIT_BANNER_TOP" to "ca-app-pub-7604050653942088/7455467423",
+    "UNIT_BANNER_BOTTOM" to "ca-app-pub-7604050653942088/2091460107",
+    "UNIT_INTERSTITIAL" to "ca-app-pub-7604050653942088/7543418139",
+    "UNIT_REWARDED" to "ca-app-pub-7604050653942088/3604173127",
+    "UNIT_NATIVE" to "ca-app-pub-7604050653942088/6672868792",
+)
 if (realAds) {
-    require(listOf(admobAppReal, unitAppOpenReal, unitBannerHomeReal, unitBannerChartReal).all { it.startsWith("ca-app-pub-7604050653942088") }) {
+    require((realUnits.values + admobAppReal).all { it.startsWith("ca-app-pub-7604050653942088") }) {
         "smh.ads=real needs the real AdMob app ID and ad unit IDs in app/build.gradle.kts"
     }
 }
@@ -32,8 +37,8 @@ android {
         applicationId = "com.smhsignalpro.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 13
-        versionName = "1.3.5"
+        versionCode = 14
+        versionName = "1.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         testInstrumentationRunnerArguments["useTestStorageService"] = "true"
         vectorDrawables { useSupportLibrary = true }
@@ -58,9 +63,7 @@ android {
             manifestPlaceholders["admobAppId"] = admobAppTest
             buildConfigField("boolean", "ADS_ENABLED", adsEnabled.toString())
             buildConfigField("boolean", "REAL_ADS", "false")
-            buildConfigField("String", "UNIT_APP_OPEN", "\"\"")
-            buildConfigField("String", "UNIT_BANNER_HOME", "\"\"")
-            buildConfigField("String", "UNIT_BANNER_CHART", "\"\"")
+            realUnits.keys.forEach { buildConfigField("String", it, "\"\"") }
         }
         release {
             isMinifyEnabled = true
@@ -69,9 +72,7 @@ android {
             manifestPlaceholders["admobAppId"] = if (realAds) admobAppReal else admobAppTest
             buildConfigField("boolean", "ADS_ENABLED", adsEnabled.toString())
             buildConfigField("boolean", "REAL_ADS", realAds.toString())
-            buildConfigField("String", "UNIT_APP_OPEN", "\"$unitAppOpenReal\"")
-            buildConfigField("String", "UNIT_BANNER_HOME", "\"$unitBannerHomeReal\"")
-            buildConfigField("String", "UNIT_BANNER_CHART", "\"$unitBannerChartReal\"")
+            realUnits.forEach { (k, v) -> buildConfigField("String", k, "\"${if (realAds) v else ""}\"") }
             val release = signingConfigs.getByName("release")
             if (release.storeFile != null) signingConfig = release
         }

@@ -3,4 +3,6 @@
     <string name="app_name">SMH Signal Pro</string>
     <string name="channel_signals">Signals</string>
     <string name="channel_signals_desc">A notification when a coin gets a new UP or DOWN signal</string>
+    <string name="ad_badge">Ad</string>
+    <string name="ad_icon">Advertiser icon</string>
 </resources>

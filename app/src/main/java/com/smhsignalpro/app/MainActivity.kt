@@ -217,7 +217,7 @@ private fun AppRoot(pendingSymbol: String?, consumed: () -> Unit) {
             exitTransition = { fadeOut(tween(180)) },
         ) {
             composable("home") {
-                HomeScreen(g, onOpen = { s -> openCoin(nav, s) })
+                HomeScreen(g, onOpen = { s -> openCoin(nav, s); g.ads.onCoinOpened(this@MainActivity) })
             }
             composable(
                 "coin/{symbol}",

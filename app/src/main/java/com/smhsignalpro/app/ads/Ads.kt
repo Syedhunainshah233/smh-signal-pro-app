@@ -3,12 +3,20 @@ package com.smhsignalpro.app.ads
 import android.app.Activity
 import android.content.Context
 import com.google.android.gms.ads.AdError
+import com.google.android.gms.ads.AdListener
+import com.google.android.gms.ads.AdLoader
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.FullScreenContentCallback
 import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.MobileAds
 import com.google.android.gms.ads.RequestConfiguration
 import com.google.android.gms.ads.appopen.AppOpenAd
+import com.google.android.gms.ads.interstitial.InterstitialAd
+import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
+import com.google.android.gms.ads.nativead.NativeAd
+import com.google.android.gms.ads.nativead.NativeAdOptions
+import com.google.android.gms.ads.rewarded.RewardedAd
+import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 import com.google.android.ump.ConsentInformation
 import com.google.android.ump.ConsentRequestParameters
 import com.google.android.ump.UserMessagingPlatform
@@ -25,9 +33,10 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Light ad setup: consent (UMP), one app-open ad on a fresh start (at most once
- * every 4 hours) and two small banners. No interstitials, rewarded or native ads,
- * so ads never interrupt using the app. Ads are limited to the PG content rating. Unity Ads serves through AdMob mediation, so no Unity
+ * Ads: consent (UMP), an app-open ad on a fresh start (at most once every 4 hours),
+ * top and bottom banners, a native ad after every 10 coins in the list, an interstitial
+ * on every 3rd coin opened (never within 30 s of another full-screen ad) and an optional
+ * rewarded ad before each simulation. Ads are limited to the PG content rating. Unity Ads serves through AdMob mediation, so no Unity
  * code is needed here beyond the adapter dependency.
  */
 class Ads(
@@ -46,6 +55,18 @@ class Ads(
     private val _privacyOptionsRequired = MutableStateFlow(false)
     val privacyOptionsRequired: StateFlow<Boolean> = _privacyOptionsRequired.asStateFlow()
 
+
+    private val _natives = MutableStateFlow<List<NativeAd>>(emptyList())
+    /** Loaded native ads, shown in the coin list. */
+    val natives: StateFlow<List<NativeAd>> = _natives.asStateFlow()
+    private var nativeLoading = false
+
+    private var interstitial: InterstitialAd? = null
+    private var interstitialLoading = false
+    private var rewarded: RewardedAd? = null
+    private var rewardedLoading = false
+    private var coinOpens = 0
+    private var lastFullScreenAt = 0L
 
     private var appOpen: AppOpenAd? = null
     private var appOpenLoadedAt = 0L
@@ -109,7 +130,7 @@ class Ads(
             withContext(Dispatchers.IO) { MobileAds.initialize(app) {} }
             withContext(Dispatchers.Main) {
                 _ready.value = true
-                loadAppOpen()
+                loadAppOpen(); loadInterstitial(); loadRewarded(); loadNatives()
             }
         }
     }
@@ -136,15 +157,78 @@ class Ads(
         if (activity.isFinishing || activity.isDestroyed) { onDone(); return }
         val ad = appOpen
         if (ad == null || !appOpenAvailable() || showingFullScreen || clock() - prefs.getLong("lastAppOpen", 0L) < APP_OPEN_GAP_MS) { loadAppOpen(); onDone(); return }
-        ad.fullScreenContentCallback = fullScreenCallback({ appOpen = null; loadAppOpen() }, onDone)
+        ad.fullScreenContentCallback = fullScreenCallback({ appOpen = null; loadAppOpen() }, onDone) { prefs.edit().putLong("lastAppOpen", clock()).apply() }
         showingFullScreen = true
         ad.show(activity)
     }
 
+    // ------------------------------------------------------------------ interstitial
+
+    private fun loadInterstitial() {
+        if (!_ready.value || interstitialLoading || interstitial != null) return
+        interstitialLoading = true
+        InterstitialAd.load(app, AdIds.interstitial, request(), object : InterstitialAdLoadCallback() {
+            override fun onAdLoaded(ad: InterstitialAd) { interstitial = ad; interstitialLoading = false }
+            override fun onAdFailedToLoad(error: LoadAdError) { interstitialLoading = false }
+        })
+    }
+
+    /** Call each time the user opens a coin: every 3rd open shows an interstitial. */
+    fun onCoinOpened(activity: Activity?) {
+        if (!_ready.value) return
+        coinOpens++
+        if (coinOpens % COIN_OPENS_PER_AD != 0) return
+        if (activity == null || showingFullScreen || clock() - lastFullScreenAt < MIN_GAP_MS) { coinOpens--; return }
+        val ad = interstitial ?: run { coinOpens--; loadInterstitial(); return }
+        ad.fullScreenContentCallback = fullScreenCallback({ interstitial = null; loadInterstitial() }, {})
+        showingFullScreen = true
+        ad.show(activity)
+    }
+
+    // ------------------------------------------------------------------ rewarded
+
+    private fun loadRewarded() {
+        if (!_ready.value || rewardedLoading || rewarded != null) return
+        rewardedLoading = true
+        RewardedAd.load(app, AdIds.rewarded, request(), object : RewardedAdLoadCallback() {
+            override fun onAdLoaded(ad: RewardedAd) { rewarded = ad; rewardedLoading = false }
+            override fun onAdFailedToLoad(error: LoadAdError) { rewardedLoading = false }
+        })
+    }
+
+    /**
+     * Rewarded ad before a simulation. [onReward] runs once the user earns the reward;
+     * if no ad is ready the simulation runs straight away, so nobody is ever blocked.
+     */
+    fun showRewarded(activity: Activity, onReward: () -> Unit) {
+        val ad = rewarded
+        if (ad == null || !_ready.value || showingFullScreen) { loadRewarded(); onReward(); return }
+        var earned = false
+        ad.fullScreenContentCallback = fullScreenCallback({ rewarded = null; loadRewarded() }, { if (earned) onReward() })
+        showingFullScreen = true
+        ad.show(activity) { earned = true }
+    }
+
+    // ------------------------------------------------------------------ native
+
+    fun loadNatives() {
+        if (!_ready.value || nativeLoading || _natives.value.size >= NATIVE_COUNT) return
+        nativeLoading = true
+        val loader = AdLoader.Builder(app, AdIds.native)
+            .forNativeAd { ad -> _natives.value = _natives.value + ad }
+            .withAdListener(object : AdListener() {
+                override fun onAdFailedToLoad(error: LoadAdError) { nativeLoading = false }
+                override fun onAdLoaded() { nativeLoading = false }
+            })
+            .withNativeAdOptions(NativeAdOptions.Builder().setAdChoicesPlacement(NativeAdOptions.ADCHOICES_TOP_RIGHT).build())
+            .build()
+        loader.loadAds(request(), NATIVE_COUNT - _natives.value.size)
+    }
+
     // ------------------------------------------------------------------ shared
 
-    private fun fullScreenCallback(onGone: () -> Unit, onDone: () -> Unit) = object : FullScreenContentCallback() {
-        override fun onAdShowedFullScreenContent() { prefs.edit().putLong("lastAppOpen", clock()).apply() }
+    private fun fullScreenCallback(onGone: () -> Unit, onDone: () -> Unit, onShown: () -> Unit = {}) = object : FullScreenContentCallback() {
+        override fun onAdShowedFullScreenContent() { lastFullScreenAt = clock(); onShown() }
         override fun onAdDismissedFullScreenContent() { showingFullScreen = false; onGone(); onDone() }
         override fun onAdFailedToShowFullScreenContent(error: AdError) { showingFullScreen = false; onGone(); onDone() }
     }
@@ -152,5 +236,12 @@ class Ads(
     companion object {
         /** At most one app-open ad every 4 hours. */
         const val APP_OPEN_GAP_MS = 4 * 3_600_000L
+        /** An interstitial on every 3rd coin opened. */
+        const val COIN_OPENS_PER_AD = 3
+        /** Never two full-screen ads within 30 seconds. */
+        const val MIN_GAP_MS = 30_000L
+        /** A native ad after every 10 coins in the list. */
+        const val NATIVE_EVERY = 10
+        const val NATIVE_COUNT = 3
     }
 }

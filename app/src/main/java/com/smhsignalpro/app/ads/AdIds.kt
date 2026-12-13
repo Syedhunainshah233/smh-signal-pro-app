@@ -3,14 +3,16 @@ package com.smhsignalpro.app.ads
 import com.smhsignalpro.app.BuildConfig
 
 /**
- * AdMob ad units. Real units come from the new AdMob account (set in app/build.gradle.kts)
- * and are used only when smh.ads=real; otherwise Google's public test units.
- * With smh.ads=off no ad is ever requested, so these are never used.
+ * AdMob ad units. The real units (account pub-7604050653942088) are compiled in only when
+ * smh.ads=real; every other build uses Google's public test units.
  */
 object AdIds {
     private val real = BuildConfig.REAL_ADS
 
     val appOpen = if (real) BuildConfig.UNIT_APP_OPEN else "ca-app-pub-3940256099942544/9257395921"
-    val bannerHome = if (real) BuildConfig.UNIT_BANNER_HOME else "ca-app-pub-3940256099942544/9214589741"
-    val bannerChart = if (real) BuildConfig.UNIT_BANNER_CHART else "ca-app-pub-3940256099942544/9214589741"
+    val bannerTop = if (real) BuildConfig.UNIT_BANNER_TOP else "ca-app-pub-3940256099942544/9214589741"
+    val bannerBottom = if (real) BuildConfig.UNIT_BANNER_BOTTOM else "ca-app-pub-3940256099942544/9214589741"
+    val interstitial = if (real) BuildConfig.UNIT_INTERSTITIAL else "ca-app-pub-3940256099942544/1033173712"
+    val rewarded = if (real) BuildConfig.UNIT_REWARDED else "ca-app-pub-3940256099942544/5224354917"
+    val native = if (real) BuildConfig.UNIT_NATIVE else "ca-app-pub-3940256099942544/2247696110"
 }
