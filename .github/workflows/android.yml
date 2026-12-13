@@ -13,6 +13,8 @@ jobs:
   build:
     name: Mirror fixtures, unit tests, lint, build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # lets the job save the release files to the apk-latest branch
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
@@ -124,6 +126,26 @@ jobs:
             app/build/reports/
             app/build/test-results/
           if-no-files-found: ignore
+
+      # Artifact storage is limited on the free plan, so the release files are also saved
+      # to the apk-latest branch (one commit, replaced on every build of main).
+      - name: Save release APK and AAB to the apk-latest branch
+        if: success() && github.ref == 'refs/heads/main'
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          d=$(mktemp -d)
+          cp app/build/outputs/apk/release/app-release.apk "$d/"
+          cp app/build/outputs/bundle/release/app-release.aab "$d/"
+          v=$(grep -oE 'versionName = "[^"]+"' app/build.gradle.kts | head -1 | cut -d'"' -f2)
+          c=$(grep -oE 'versionCode = [0-9]+' app/build.gradle.kts | head -1 | grep -oE '[0-9]+')
+          printf 'version %s (code %s)\ncommit %s\nads %s\n' "$v" "$c" "$GITHUB_SHA" "$(grep -oE '^smh.ads=.*' gradle.properties)" > "$d/BUILD.txt"
+          cd "$d"
+          git init -q -b apk-latest
+          git add .
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "Release $v ($c) from ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" apk-latest
+          echo "::notice::Release $v ($c) saved to the apk-latest branch"
 
       - uses: actions/upload-artifact@v5
         if: success()
