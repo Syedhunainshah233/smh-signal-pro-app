@@ -115,10 +115,10 @@ jobs:
         run: python tools/ci/annotate.py
 
       - uses: actions/upload-artifact@v5
-        if: always()
+        if: failure()
         with:
           name: reports
-          retention-days: 5
+          retention-days: 3
           path: |
             build-*.log
             app/build/reports/
@@ -130,10 +130,12 @@ jobs:
         with:
           name: apks-and-bundle
           retention-days: 5
+          # Only what is needed (~15 MB instead of ~100 MB): the signed release APK and
+          # AAB, plus mapping.txt for reading crash reports. The free plan has 500 MB.
           path: |
-            app/build/outputs/apk/
-            app/build/outputs/bundle/
-            app/build/outputs/mapping/
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/bundle/release/app-release.aab
+            app/build/outputs/mapping/release/mapping.txt
 
   ui-test:
     name: Emulator UI tests
@@ -194,10 +196,10 @@ jobs:
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ui-shots
 
       - uses: actions/upload-artifact@v5
-        if: always()
+        if: failure()
         with:
           name: ui-test-reports
-          retention-days: 5
+          retention-days: 3
           path: |
             build-*.log
             app/build/reports/androidTests/
