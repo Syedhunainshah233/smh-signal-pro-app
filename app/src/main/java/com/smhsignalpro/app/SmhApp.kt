@@ -103,7 +103,7 @@ object Notifier {
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle("${h.symbol.removeSuffix("USDT")} ${com.smhsignalpro.app.core.Words.call(h.dir)}")
-            .setContentText("Backtest ${h.acc}% · conviction ${h.conv} · ${h.iv}")
+            .setContentText("Enter by ${java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(com.smhsignalpro.app.core.SignalTimeline.times(h).enterUntil))} near ${com.smhsignalpro.app.engine.Fmt.price(h.entry)} · backtest ${h.acc}% · ${h.iv}")
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()

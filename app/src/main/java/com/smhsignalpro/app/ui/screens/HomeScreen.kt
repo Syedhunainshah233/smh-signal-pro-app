@@ -58,6 +58,11 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.Modifier
+import com.smhsignalpro.app.ui.components.timelineLine
+import com.smhsignalpro.app.ui.components.stageColor
+import com.smhsignalpro.app.ui.components.rememberNow
+import com.smhsignalpro.app.data.Hist
+import com.smhsignalpro.app.core.SignalTimeline
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.size
@@ -92,6 +97,7 @@ fun HomeScreen(g: AppGraph, onOpen: (String) -> Unit) {
     val settings by g.scanner.settings.collectAsStateWithLifecycle()
     val history by g.scanner.history.collectAsStateWithLifecycle()
     val prices by g.scanner.livePrice.collectAsStateWithLifecycle()
+    val openBySymbol = remember(history) { history.filter { it.isOpen }.associateBy { it.symbol } }
     var query by rememberSaveable { mutableStateOf("") }
     var onlySignals by rememberSaveable { mutableStateOf(false) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -179,7 +185,7 @@ fun HomeScreen(g: AppGraph, onOpen: (String) -> Unit) {
                 }
                 // a native ad after every 10 coins (only when one has loaded)
                 coins.forEachIndexed { i, c ->
-                    item(key = c.symbol) { CoinRow(c, prices[c.symbol], Modifier.animateItem()) { onOpen(c.symbol) } }
+                    item(key = c.symbol) { CoinRow(c, prices[c.symbol], openBySymbol[c.symbol], Modifier.animateItem()) { onOpen(c.symbol) } }
                     if ((i + 1) % Ads.NATIVE_EVERY == 0 && natives.isNotEmpty()) {
                         val n = (i + 1) / Ads.NATIVE_EVERY - 1
                         item(key = "ad$n") { NativeAdCard(natives[n % natives.size], Modifier.animateItem()) }
@@ -202,6 +208,7 @@ fun shortWhy(why: String): String = when {
     why.startsWith("factors disagree") -> "factors disagree"
     why.startsWith("higher timeframe not checked") -> "checking…"
     why.startsWith("risky coin: ") -> why.removePrefix("risky coin: ")
+    why == "against BTC trend" -> "against BTC trend"
     why.startsWith("technical score") -> "technicals disagree"
     why.startsWith("order flow") -> "order flow against"
     why.startsWith("HMM") -> "regime against"
@@ -218,7 +225,7 @@ private fun EmptyState(text: String) {
 }
 
 @Composable
-private fun CoinRow(v: CoinView, livePrice: Double?, modifier: Modifier, onClick: () -> Unit) {
+private fun CoinRow(v: CoinView, livePrice: Double?, open: Hist?, modifier: Modifier, onClick: () -> Unit) {
     val price = livePrice ?: v.candles.last().c
     var prev by remember { mutableDoubleStateOf(price) }
     val flash by animateColorAsState(
@@ -313,6 +320,15 @@ private fun CoinRow(v: CoinView, livePrice: Double?, modifier: Modifier, onClick
                     Text("${Fmt.fixed(v.rate ?: 0.0, 0)}%", color = c, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 28.sp, maxLines = 1)
                 }
                 Text("backtest win rate", color = Smh.mute, fontSize = 11.sp, maxLines = 1)
+                if (open != null) {
+                    // when to enter, and when not to any more
+                    val now = rememberNow()
+                    val stage = SignalTimeline.stage(open, now, livePrice)
+                    Text(
+                        timelineLine(open, now, livePrice), color = stageColor(stage), fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp).testTag("cardTimeline"),
+                    )
+                }
             } else {
                 // Not a signal: plain grey text, so it can never be mistaken for one.
                 Text(

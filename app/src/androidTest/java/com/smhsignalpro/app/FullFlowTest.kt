@@ -153,6 +153,8 @@ class FullFlowTest {
         // (tags sit inside the clickable card, so they are only visible in the unmerged tree)
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("signalTag", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("noSignal", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        // the signal card says when to enter (or that the entry window has passed)
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("cardTimeline", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         rule.waitUntil(5_000) { SignalSound.plays == before + 1 }
         rule.waitUntil(5_000) { g.scanner.history.value.size == hist0 + 1 }
         rule.waitUntil(5_000) { g.paper.account.value.open.any { it.symbol == "SOLUSDT" && it.side == -1 && it.source == "auto" } }

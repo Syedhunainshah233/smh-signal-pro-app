@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.Modifier
+import com.smhsignalpro.app.ui.components.SignalTimelineCard
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -105,6 +106,10 @@ private class SimResult(val paths: List<DoubleArray>, val upPct: Double, val med
 
 @Composable
 fun CoinScreen(g: AppGraph, symbol: String, onBack: () -> Unit, onOpenPro: (String) -> Unit = {}) {
+    val signalHistory by g.scanner.history.collectAsStateWithLifecycle()
+    val openSignal = signalHistory.firstOrNull { it.symbol == symbol && it.isOpen }
+    val livePrices by g.scanner.livePrice.collectAsStateWithLifecycle()
+    val livePx = livePrices[symbol]
     val activity = LocalActivity.current
     val st by g.scanner.state.collectAsStateWithLifecycle()
     val settings by g.scanner.settings.collectAsStateWithLifecycle()
@@ -171,6 +176,10 @@ fun CoinScreen(g: AppGraph, symbol: String, onBack: () -> Unit, onOpenPro: (Stri
                 SmhOutlineButton("Pro chart & draw", { onOpenPro(symbol) }, Modifier.fillMaxWidth().testTag("openPro"))
             } else {
             CallHeader(view, candles.lastOrNull()?.c ?: view.ind.last)
+            openSignal?.let {
+                Spacer(Modifier.height(10.dp))
+                SignalTimelineCard(it, livePx ?: candles.lastOrNull()?.c)
+            }
             Spacer(Modifier.height(10.dp))
             SmhButton(
                 if (running) "Simulating…" else if (sim == null) "Watch ad & simulate 20 runs" else "Watch ad & simulate again",

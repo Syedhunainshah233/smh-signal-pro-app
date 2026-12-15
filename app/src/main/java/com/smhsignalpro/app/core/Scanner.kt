@@ -14,6 +14,7 @@ import com.smhsignalpro.app.data.Parse
 import com.smhsignalpro.app.data.Settings
 import com.smhsignalpro.app.data.Store
 import com.smhsignalpro.app.data.Ticker
+import com.smhsignalpro.app.engine.Trend
 import com.smhsignalpro.app.engine.Backtest
 import com.smhsignalpro.app.engine.BacktestResult
 import com.smhsignalpro.app.engine.Candle
@@ -568,6 +569,7 @@ class Scanner(
         val rng = SystemRng()
         val views = ArrayList<CoinView>()
         mutex.withLock {
+            val btcTrend = coins["BTCUSDT"]?.candles?.let { Trend.ofCandles(it) } ?: 0
             for (sym in universe) {
                 val c = coins[sym] ?: continue
                 val ind = c.ind ?: continue
@@ -587,7 +589,13 @@ class Scanner(
                 val risk = Risk.flags(c.listedShort, tickers[sym]?.quoteVolume, tickers[sym]?.changePct)
                 val d1 = if (preview) d0.copy(dir = null, why = "higher timeframe not checked yet")
                 else forced[sym]?.let { fd -> d0.copy(dir = fd, why = "") } ?: Gates.refine(d0, edge, flow, s.mode.gates)
-                val d = if (forced[sym] == null && d1.dir != null && risk.isNotEmpty()) d1.copy(dir = null, why = "risky coin: ${risk.first().why}") else d1
+                val against = btcTrend != 0 && sym != "BTCUSDT" && d1.dir != null && (if (d1.dir == "UP") 1 else -1) != btcTrend
+                val d = when {
+                    forced[sym] != null || d1.dir == null -> d1
+                    risk.isNotEmpty() -> d1.copy(dir = null, why = "risky coin: ${risk.first().why}")
+                    s.mode.btcFilter && against -> d1.copy(dir = null, why = "against BTC trend")
+                    else -> d1
+                }
                 views.add(
                     CoinView(
                         sym, c.candles, ind, tickers[sym], reg, w, f, score, upP, d, pattern, c.bt, c.book, c.htf, c.deriv, funding[sym], whaleFlow(sym), liqFlow(sym),

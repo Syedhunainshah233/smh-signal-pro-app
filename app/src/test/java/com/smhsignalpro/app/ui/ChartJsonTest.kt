@@ -42,6 +42,7 @@ class ChartJsonTest {
     fun shortReasons() {
         assertEquals("needs more trades", com.smhsignalpro.app.ui.screens.shortWhy("backtest too small (6 trades, need 25)"))
         assertEquals("edge may be luck", com.smhsignalpro.app.ui.screens.shortWhy("deflated Sharpe 0.12 (edge may be luck)"))
+        assertEquals("against BTC trend", com.smhsignalpro.app.ui.screens.shortWhy("against BTC trend"))
         assertEquals("below your accuracy", com.smhsignalpro.app.ui.screens.shortWhy("backtest 52% < 60% target"))
         assertEquals("higher timeframe disagrees", com.smhsignalpro.app.ui.screens.shortWhy("1h trend disagrees (+0.30)"))
         assertEquals("no clear edge", com.smhsignalpro.app.ui.screens.shortWhy(""))

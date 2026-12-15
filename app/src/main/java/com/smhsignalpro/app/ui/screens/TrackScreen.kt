@@ -32,6 +32,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import com.smhsignalpro.app.core.Words
 import androidx.compose.ui.Modifier
+import com.smhsignalpro.app.ui.components.timelineLine
+import com.smhsignalpro.app.ui.components.stageColor
+import com.smhsignalpro.app.ui.components.rememberNow
+import com.smhsignalpro.app.core.SignalTimeline
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -68,6 +72,8 @@ fun TrackScreen(g: AppGraph) {
     var confirm by rememberSaveable { mutableStateOf(false) }
     val live = g.scanner.liveStats(history)
     val timeFmt = SimpleDateFormat("MMM d, HH:mm", Locale.US)
+    val prices by g.scanner.livePrice.collectAsStateWithLifecycle()
+    val now = rememberNow(5_000)
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().height(52.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -118,6 +124,10 @@ fun TrackScreen(g: AppGraph) {
                             Text("${h.iv} · ${h.acc}%", color = Smh.mute, fontSize = 12.sp)
                         }
                         Text("${timeFmt.format(Date(h.t))} · entry ${Fmt.price(h.entry)} · TP ${Fmt.price(h.tp)} · SL ${Fmt.price(h.sl)}", color = Smh.mute, fontSize = 11.sp, maxLines = 2)
+                        if (h.isOpen) {
+                            val px = prices[h.symbol]
+                            Text(timelineLine(h, now, px), color = stageColor(SignalTimeline.stage(h, now, px)), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
                     }
                     Spacer(Modifier.width(8.dp))
                     Text(h.status, color = color, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1)
