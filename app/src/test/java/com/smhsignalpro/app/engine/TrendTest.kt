@@ -15,7 +15,7 @@ class TrendTest {
     @Test
     fun recentTurnIsNotATrend() {
         // long rise, then a sharp drop: EMA50 still above EMA200 but now falling -> unclear
-        val c = List(400) { 100.0 + it } + List(30) { 499.0 - it * 8 }
+        val c = List(400) { 100.0 + it } + List(30) { 499.0 - it * 3 }
         assertEquals(0, Trend.of(c))
     }
 }
