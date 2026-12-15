@@ -61,4 +61,11 @@ for f in sorted(glob.glob("app/build/test-results/**/*.xml", recursive=True) + g
 if tot:
     print("::notice::%d tests, %d failed, %d skipped%s. %s" % (tot, fails, skipped, (" (" + ", ".join(skipped_names) + ")") if skipped_names else "", " | ".join(dict.fromkeys(notes))))
 if evals:
-    print("::notice::" + " | ".join(dict.fromkeys(evals))[:3800])
+    # several notices of up to ~3800 characters each, so long evaluations are not cut off
+    chunk = ""
+    for e in dict.fromkeys(evals):
+        if len(chunk) + len(e) + 3 > 3800:
+            print("::notice::" + chunk); chunk = ""
+        chunk += (" | " if chunk else "") + e
+    if chunk:
+        print("::notice::" + chunk)
