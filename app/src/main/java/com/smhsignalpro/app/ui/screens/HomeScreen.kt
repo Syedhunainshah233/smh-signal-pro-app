@@ -140,6 +140,7 @@ fun HomeScreen(g: AppGraph, onOpen: (String) -> Unit) {
             val cpi = st.macro.cpi
             StatusChip("CPI", if (cpi != null) Fmt.fixed(cpi.yoy, 1) + "% " + Scanner.monthName(cpi.date) else "…")
             StatusChip("Fear & Greed", st.macro.fg?.let { Fmt.fixed(it.value, 0) } ?: "…")
+            StatusChip("Market", st.breadth?.let { "▲${Math.round(it.up * 100)}% ▼${Math.round(it.down * 100)}%" } ?: "…")
             StatusChip("Whales 15m", st.whales15m.toString(), live = st.streams.whale)
             StatusChip("Liq 15m", "L ${Fmt.money(st.liqLong15m)} / S ${Fmt.money(st.liqShort15m)}", live = st.streams.liq)
             StatusChip("BTC 100+", st.onchain30m.toString(), live = st.streams.chain)
@@ -209,6 +210,7 @@ fun shortWhy(why: String): String = when {
     why.startsWith("higher timeframe not checked") -> "checking…"
     why.startsWith("risky coin: ") -> why.removePrefix("risky coin: ")
     why == "against BTC trend" -> "against BTC trend"
+    why.startsWith("market not with this move") -> "market against"
     why.startsWith("technical score") -> "technicals disagree"
     why.startsWith("order flow") -> "order flow against"
     why.startsWith("HMM") -> "regime against"

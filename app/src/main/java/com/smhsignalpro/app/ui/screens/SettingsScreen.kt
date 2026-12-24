@@ -73,8 +73,8 @@ fun SettingsScreen(g: AppGraph) {
         Segmented(SignalMode.entries.toList(), s.mode, { it.title }, { m -> g.scanner.update { it.copy(mode = m) } }, Modifier.fillMaxWidth(), tagPrefix = "Mode", height = 48.dp)
         Text(
             when (s.mode) {
-                SignalMode.STRICT -> "Strict: every check, including Deflated Sharpe, and never against BTC's trend. Fewest signals. Best results in our test on past data, but nothing is guaranteed."
-                SignalMode.STANDARD -> "Standard: all checks except Deflated Sharpe, and never against BTC's trend. More signals; in our test it roughly broke even."
+                SignalMode.STRICT -> "Strict: every check, including Deflated Sharpe, never against BTC's trend, and only when most coins move the same way. Very few signals, too few in our tests to judge reliably."
+                SignalMode.STANDARD -> "Standard: all checks except Deflated Sharpe, never against BTC's trend, and only when most coins move the same way. More signals; in our latest test on past data it made a small profit, but nothing is guaranteed."
                 SignalMode.CLASSIC -> "Classic: the original v1.0 rules. Most signals, but in our test it lost money. Use with care."
             },
             color = Smh.mute, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp),

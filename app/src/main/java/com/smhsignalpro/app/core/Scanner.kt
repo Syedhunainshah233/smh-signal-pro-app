@@ -14,6 +14,7 @@ import com.smhsignalpro.app.data.Parse
 import com.smhsignalpro.app.data.Settings
 import com.smhsignalpro.app.data.Store
 import com.smhsignalpro.app.data.Ticker
+import com.smhsignalpro.app.engine.Breadth
 import com.smhsignalpro.app.engine.Trend
 import com.smhsignalpro.app.engine.Backtest
 import com.smhsignalpro.app.engine.BacktestResult
@@ -117,6 +118,8 @@ data class ScanState(
     val liqLong15m: Double = 0.0,
     val liqShort15m: Double = 0.0,
     val onchain30m: Int = 0,
+    /** Share of scanned coins trending up / down (null until enough coins are loaded). */
+    val breadth: Breadth? = null,
 )
 
 data class LiveStats(val closed: Int, val wins: Int, val open: Int) {
@@ -563,6 +566,9 @@ class Scanner(
     /** True only while the first scan is loading candles; a late preview must never overwrite real results. */
     @Volatile private var previewOpen = false
 
+    /** Market breadth from the latest rescore. */
+    @Volatile private var breadthNow: Breadth? = null
+
     private suspend fun rescoreLocked(verbose: Boolean, preview: Boolean = false) {
         val s = _settings.value
         val t = tf
@@ -570,6 +576,8 @@ class Scanner(
         val views = ArrayList<CoinView>()
         mutex.withLock {
             val btcTrend = coins["BTCUSDT"]?.candles?.let { Trend.ofCandles(it) } ?: 0
+            val breadth = Breadth.of(universe.mapNotNull { sym -> coins[sym]?.candles?.takeIf { it.size >= 210 }?.let { Trend.ofCandles(it) } })
+            breadthNow = breadth
             for (sym in universe) {
                 val c = coins[sym] ?: continue
                 val ind = c.ind ?: continue
@@ -594,6 +602,8 @@ class Scanner(
                     forced[sym] != null || d1.dir == null -> d1
                     risk.isNotEmpty() -> d1.copy(dir = null, why = "risky coin: ${risk.first().why}")
                     s.mode.btcFilter && against -> d1.copy(dir = null, why = "against BTC trend")
+                    s.mode.breadthFilter && breadth != null && !breadth.allows(d1.dir) ->
+                        d1.copy(dir = null, why = "market not with this move (${Math.round(breadth.with(d1.dir) * 100)}% of coins)")
                     else -> d1
                 }
                 views.add(
@@ -617,7 +627,7 @@ class Scanner(
         val sorted = views.sortedWith(compareByDescending<CoinView> { it.isSignal }.thenByDescending { it.rate ?: 0.0 })
         if (preview) {
             if (_state.value.loadedOnce) return
-            _state.update { it.copy(coins = sorted, signals = emptyList()) }
+            _state.update { it.copy(coins = sorted, signals = emptyList(), breadth = breadthNow) }
             return
         }
         val now = signals.map { it.symbol }.toSet()
@@ -628,7 +638,7 @@ class Scanner(
         for (sym in prevSignals) if (sym !in now) logs.add(LogKind.DIM, "$sym signal dropped, edge no longer qualifies")
         prevSignals = now
         if (verbose) logs.add(LogKind.INFO, "Scan complete: ${universe.size} coins checked, ${signals.size} passed the ${s.minAcc}% accuracy filter")
-        _state.update { it.copy(coins = sorted, signals = signals) }
+        _state.update { it.copy(coins = sorted, signals = signals, breadth = breadthNow) }
         _selected.value?.let { sel -> views.firstOrNull { it.symbol == sel }?.let { v -> if (_live.value.isEmpty()) _live.value = v.candles } }
     }
 

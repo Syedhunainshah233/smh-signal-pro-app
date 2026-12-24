@@ -193,6 +193,9 @@ enum class SignalMode(val key: String, val title: String) {
     /** Skip signals against BTC's trend (Strict and Standard; Classic stays unfiltered). */
     val btcFilter: Boolean get() = this != CLASSIC
 
+    /** Skip signals when fewer than half of the coins trend the same way (Strict and Standard). */
+    val breadthFilter: Boolean get() = this != CLASSIC
+
     val gates: Set<Gate> get() = when (this) {
         STRICT -> Gates.DEFAULT
         STANDARD -> Gates.DEFAULT - Gate.DSR
