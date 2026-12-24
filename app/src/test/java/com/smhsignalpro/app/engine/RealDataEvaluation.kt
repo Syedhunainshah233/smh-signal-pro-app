@@ -19,6 +19,9 @@ class RealDataEvaluation {
     private val coins = listOf(
         "BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "BNBUSDT", "DOGEUSDT", "ADAUSDT", "AVAXUSDT", "LINKUSDT", "TRXUSDT",
         "DOTUSDT", "LTCUSDT", "BCHUSDT", "NEARUSDT", "SUIUSDT", "APTUSDT", "ARBUSDT", "OPUSDT", "ATOMUSDT", "UNIUSDT",
+        // v1.6: 20 more liquid coins so results rest on more signals
+        "FILUSDT", "ICPUSDT", "INJUSDT", "TIAUSDT", "SEIUSDT", "AAVEUSDT", "ETCUSDT", "HBARUSDT", "XLMUSDT", "RENDERUSDT",
+        "PEPEUSDT", "WLDUSDT", "FETUSDT", "SHIBUSDT", "STXUSDT", "IMXUSDT", "ALGOUSDT", "VETUSDT", "GRTUSDT", "TONUSDT",
     )
 
     private fun get(url: String): String {
@@ -53,28 +56,50 @@ class RealDataEvaluation {
 
     private class Row(
         val r: Double, val win: Boolean, val pass: Map<String, Boolean>, val late: Boolean,
-        /** v1.5 candidate filters: signal agrees with BTC's trend / the coin's own long trend, volatility not extreme */
-        val btcOk: Boolean, val trendOk: Boolean, val volOk: Boolean,
-        /** outcome when entering one candle later, and whether price was still within 0.3 ATR of the signal price */
-        val rLate: Double, val winLate: Boolean, val zoneOk: Boolean,
+        val btcOk: Boolean,
+        /** v1.6 candidates */
+        val htf4Ok: Boolean, val volx: Double, val breadthWith: Double, val breadthAgainst: Double, val hourBlock: Int,
+        /** exit variants: half off at 1R + stop to entry; stop to entry after 1R; trail by the initial stop after 1R */
+        val rPartial: Double, val rBe: Double, val rTrail: Double,
     )
 
-    /** Enter at the next candle's close but keep the signal's own target and stop (what a late user gets). */
-    private fun lateOutcome(k: List<Candle>, i: Int, dir: Int, atr: Double, h: Int, plan: Plan): Pair<Boolean, Double> {
-        val tp = k[i].c + dir * plan.tp * atr
-        val sl = k[i].c - dir * plan.sl * atr
-        val e = k[i + 1].c
-        val risk = Math.abs(e - sl).coerceAtLeast(1e-12)
-        if ((dir > 0 && e <= sl) || (dir < 0 && e >= sl)) return false to -1.0
-        if ((dir > 0 && e >= tp) || (dir < 0 && e <= tp)) return false to 0.0
-        for (j in i + 2..i + h) {
-            val hitSL = if (dir > 0) k[j].l <= sl else k[j].h >= sl
-            val hitTP = if (dir > 0) k[j].h >= tp else k[j].l <= tp
-            if (hitSL) return false to -1.0
-            if (hitTP) return true to Math.abs(tp - e) / risk
+    private fun ivMs(iv: String) = when (iv) { "15m" -> 900_000L; "1h" -> 3_600_000L; "4h" -> 14_400_000L; else -> 86_400_000L }
+
+    /** Trend of the last higher-timeframe candle that had closed by time [t]. */
+    private fun closedTrendAt(times: LongArray, trends: IntArray, step: Long, t: Long): Int {
+        var lo = 0; var hi = times.size - 1; var best = -1
+        while (lo <= hi) { val m = (lo + hi) / 2; if (times[m] + step <= t) { best = m; lo = m + 1 } else hi = m - 1 }
+        return if (best < 0) 0 else trends[best]
+    }
+
+    /** Exit variants on the same entry, in R (1R = the initial stop distance). mode: 0 partial, 1 break-even, 2 trailing. */
+    private fun managed(k: List<Candle>, i: Int, dir: Int, atr: Double, h: Int, plan: Plan, mode: Int): Double {
+        val e = k[i].c
+        val risk = plan.sl * atr
+        val tp = e + dir * plan.tp * atr
+        var sl = e - dir * risk
+        val oneR = e + dir * risk
+        val tpR = plan.tp / plan.sl
+        var reached = false
+        var banked = 0.0
+        var size = 1.0
+        for (j in i + 1..i + h) {
+            val c = k[j]
+            val hitSL = if (dir > 0) c.l <= sl else c.h >= sl
+            if (hitSL) return banked + size * (dir * (sl - e) / risk)
+            val hitTP = if (dir > 0) c.h >= tp else c.l <= tp
+            if (!reached && (if (dir > 0) c.h >= oneR else c.l <= oneR)) {
+                reached = true
+                if (mode == 0) { banked += 0.5; size = 0.5 }
+                sl = e
+            }
+            if (hitTP) return banked + size * tpR
+            if (reached && mode == 2) {
+                val trail = if (dir > 0) c.h - risk else c.l + risk
+                sl = if (dir > 0) maxOf(sl, trail) else minOf(sl, trail)
+            }
         }
-        val r = dir * (k[i + h].c - e) / risk
-        return (r > 0) to r
+        return banked + size * (dir * (k[i + h].c - e) / risk)
     }
 
     private fun ema(v: DoubleArray, n: Int): DoubleArray {
@@ -115,15 +140,32 @@ class RealDataEvaluation {
         val plan = Plan.BALANCED
         val window = 2000
         val rows = Collections.synchronizedList(ArrayList<Row>())
+        // load everything first: per-coin candles for 15m, 1h and 4h
+        val data = java.util.concurrent.ConcurrentHashMap<String, List<Candle>>()
+        coins.flatMap { c -> listOf("15m", "1h", "4h").map { c to it } }.parallelStream().forEach { (c, iv) ->
+            try { data["$c|$iv"] = klines(c, iv, if (iv == "4h") 1500 else 3600) } catch (e: Exception) { println("EVAL-SKIP $c $iv: ${e.message}") }
+        }
+        val trendOf = data.mapValues { (_, k) -> trend(k) }
+        // market breadth: at each candle, the share of coins whose own trend is up / down
+        val breadth = HashMap<String, Map<Long, Pair<Double, Double>>>()
+        for (iv in listOf("15m", "1h")) {
+            val up = HashMap<Long, Int>(); val dn = HashMap<Long, Int>(); val tot = HashMap<Long, Int>()
+            for (c in coins) {
+                val k = data["$c|$iv"] ?: continue; val tr = trendOf["$c|$iv"]!!
+                for (x in k.indices) { if (x < 210) continue; val t = k[x].t; tot.merge(t, 1, Int::plus); if (tr[x] > 0) up.merge(t, 1, Int::plus); if (tr[x] < 0) dn.merge(t, 1, Int::plus) }
+            }
+            breadth[iv] = tot.mapValues { (t, n) -> (up[t] ?: 0).toDouble() / n to (dn[t] ?: 0).toDouble() / n }
+        }
+        val btcTrend = listOf("15m", "1h").associateWith { iv -> val k = data["BTCUSDT|$iv"] ?: emptyList(); val tr = trendOf["BTCUSDT|$iv"] ?: IntArray(0); k.indices.associate { k[it].t to tr[it] } }
         val single = Gate.entries.map { setOf(it) }
-        val btc = mapOf("15m" to klines("BTCUSDT", "15m", 3600), "1h" to klines("BTCUSDT", "1h", 3600))
-        val btcTrend = btc.mapValues { (_, k) -> val tr = trend(k); k.indices.associate { k[it].t to tr[it] } }
         val jobs = coins.flatMap { c -> listOf(c to ("15m" to 16), c to ("1h" to 12)) }
         jobs.parallelStream().forEach { (sym, tf) ->
             val (iv, h) = tf
-            val k = try { klines(sym, iv, 3600) } catch (e: Exception) { println("EVAL-SKIP $sym $iv: ${e.message}"); return@forEach }
+            val k = data["$sym|$iv"] ?: return@forEach
             if (k.size < window + 200) return@forEach
-            val tr = trend(k)
+            val k4 = data["$sym|4h"]
+            val t4 = k4?.let { l -> LongArray(l.size) { l[it].t } }
+            val tr4 = trendOf["$sym|4h"]
             var i = window - 1
             while (i < k.size - 1 - h) {
                 val win = k.subList(i - window + 1, i + 1)
@@ -132,62 +174,71 @@ class RealDataEvaluation {
                 if (Math.abs(tech) < .25) { i++; continue }
                 val dir = if (tech > 0) 1 else -1
                 val cal8 = bt.calib(dir, Math.abs(tech))
-                val cal25 = bt.calib(dir, Math.abs(tech), SignalMode.STRICT.minBucket)
                 val ok8 = cal8.n >= 12 && cal8.wr >= 60
-                val ok25 = cal25.n >= 12 && cal25.wr >= 60
-                if (!ok8 && !ok25) { i++; continue }
+                if (!ok8) { i++; continue }
                 val base = EdgeModel.base(bt, h)
                 val s = bt.series!!
-                val (w, r) = outcome(k, i, dir, s.atr[s.n - 1], h, plan)
+                val atr = s.atr[s.n - 1]
+                val (w, r) = outcome(k, i, dir, atr, h, plan)
                 val pass = HashMap<String, Boolean>()
                 pass["v1.0"] = ok8
                 if (base != null) {
                     val e = EdgeModel.edge(base, bt, dir, plan, 80)
                     for (g in single) pass[g.first().name] = ok8 && Gates.failure(e, null, g) == null
-                    pass["v1.1"] = ok8 && Gates.failure(e, null, Gates.DEFAULT) == null
-                    pass["all gates"] = ok8 && Gates.failure(e, null, Gate.entries.toSet()) == null
-                    val e25 = EdgeModel.edge(base, bt, dir, plan, 80, SignalMode.STRICT.minBucket)
-                    pass["app Strict"] = ok25 && Gates.failure(e25, null, SignalMode.STRICT.gates) == null
-                    pass["app Standard"] = ok25 && Gates.failure(e25, null, SignalMode.STANDARD.gates) == null
+                    pass["app Strict"] = ok8 && Gates.failure(e, null, SignalMode.STRICT.gates) == null
+                    pass["app Standard"] = ok8 && Gates.failure(e, null, SignalMode.STANDARD.gates) == null
                 }
-                // v1.5 candidates
+                val decideAt = k[i].t + ivMs(iv)
                 val bt0 = btcTrend[iv]?.get(k[i].t) ?: 0
                 val btcOk = sym == "BTCUSDT" || bt0 == 0 || bt0 == dir
-                val trendOk = tr[i] == 0 || tr[i] == dir
-                val atrNow = s.atr[s.n - 1] / k[i].c
-                val atrHist = (maxOf(0, s.n - 200) until s.n).map { s.atr[it] / win[it].c }.sorted()
-                val volOk = atrNow <= atrHist[(atrHist.size * 0.9).toInt().coerceAtMost(atrHist.size - 1)]
-                val (wl, rl) = lateOutcome(k, i, dir, s.atr[s.n - 1], h, plan)
-                val zoneOk = Math.abs(k[i + 1].c - k[i].c) <= 0.3 * s.atr[s.n - 1]
-                rows.add(Row(r, w, pass, i >= (window - 1 + k.size - 1 - h) / 2, btcOk, trendOk, volOk, rl, wl, zoneOk))
+                val h4 = if (t4 != null && tr4 != null) closedTrendAt(t4, tr4, ivMs("4h"), decideAt) else 0
+                val htf4Ok = h4 == 0 || h4 == dir
+                val avgVol = (i - 20 until i).sumOf { k[it].v } / 20.0
+                val volx = if (avgVol > 0) k[i].v / avgVol else 1.0
+                val (bu, bd) = breadth[iv]?.get(k[i].t) ?: (0.0 to 0.0)
+                val with = if (dir > 0) bu else bd
+                val against = if (dir > 0) bd else bu
+                val hourBlock = (((decideAt / 3_600_000L) % 24) / 4).toInt()
+                rows.add(Row(r, w, pass, i >= (window - 1 + k.size - 1 - h) / 2, btcOk,
+                    htf4Ok, volx, with, against, hourBlock,
+                    managed(k, i, dir, atr, h, plan, 0), managed(k, i, dir, atr, h, plan, 1), managed(k, i, dir, atr, h, plan, 2)))
                 i += h
             }
         }
-        fun line(name: String, half: Boolean? = null, filter: String = "", f: (Row) -> Boolean = { true }) {
-            val sel = rows.filter { it.pass[name] == true && (half == null || it.late == half) && f(it) }
+        fun stat(sel: List<Row>, rOf: (Row) -> Double = { it.r }): String {
             val n = sel.size
-            val wr = if (n > 0) sel.count { it.win } * 100.0 / n else 0.0
-            val avg = if (n > 0) sel.sumOf { it.r } / n else 0.0
-            println("EVAL $name$filter${when (half) { null -> ""; false -> " (1st half)"; true -> " (2nd half)" }}: ${sel.size} signals, win ${Fmt.fixed(wr, 1)}%, avg ${Fmt.fixed(avg, 3)} R, total ${Fmt.fixed(sel.sumOf { it.r }, 1)} R")
+            val wr = if (n > 0) sel.count { rOf(it) > 0 } * 100.0 / n else 0.0
+            val avg = if (n > 0) sel.sumOf(rOf) / n else 0.0
+            return "$n signals, win ${Fmt.fixed(wr, 1)}%, avg ${Fmt.fixed(avg, 3)} R, total ${Fmt.fixed(sel.sumOf(rOf), 1)} R"
         }
-        println("EVAL setup: ${coins.size} coins x 15m+1h, last ~1600 candles each, Balanced plan, decisions use only the previous 2000 candles")
-        for (name in listOf("v1.0", "v1.1", "app Strict", "app Standard") + Gate.entries.map { it.name } + listOf("all gates")) line(name)
-        for (name in listOf("v1.0", "v1.1", "app Strict", "app Standard")) { line(name, false); line(name, true) }
-        // v1.5 candidate filters, each on its own and combined
-        val filters = linkedMapOf<String, (Row) -> Boolean>(
-            " +BTC" to { it.btcOk }, " +TREND" to { it.trendOk }, " +VOL" to { it.volOk },
-            " +BTC+TREND" to { it.btcOk && it.trendOk }, " +BTC+TREND+VOL" to { it.btcOk && it.trendOk && it.volOk },
+        fun pick(name: String, half: Boolean?, f: (Row) -> Boolean) = rows.filter { it.pass[name] == true && (half == null || it.late == half) && f(it) }
+        fun tag(half: Boolean?) = when (half) { null -> ""; false -> " (1st half)"; true -> " (2nd half)" }
+        println("EVAL setup: ${coins.size} coins x 15m+1h, decisions use only the previous 2000 candles, Balanced plan, ${rows.size} raw signals")
+        for (name in listOf("v1.0", "app Strict", "app Standard")) println("EVAL $name: ${stat(pick(name, null) { true })}")
+        // current app = mode + BTC filter; every candidate is added on top of it
+        val app: (Row) -> Boolean = { it.btcOk }
+        val cands = linkedMapOf<String, (Row) -> Boolean>(
+            "" to { true },
+            " +HTF4" to { it.htf4Ok },
+            " +VOL1.5" to { it.volx >= 1.5 },
+            " +VOL1.0" to { it.volx >= 1.0 },
+            " +BREADTH" to { it.breadthWith >= 0.5 },
+            " +NOT-AGAINST" to { it.breadthAgainst < 0.5 },
+            " +HTF4+NOT-AGAINST" to { it.htf4Ok && it.breadthAgainst < 0.5 },
         )
-        for (name in listOf("v1.0", "app Strict", "app Standard")) for ((fn, f) in filters) {
-            line(name, null, fn, f); line(name, false, fn, f); line(name, true, fn, f)
+        for (name in listOf("app Strict", "app Standard", "v1.0")) for ((cn, f) in cands) for (half in listOf(null, false, true)) {
+            println("EVAL $name+BTC$cn${tag(half)}: ${stat(pick(name, half) { app(it) && f(it) })}")
         }
-        // entering one candle late, with and without the entry-zone rule
-        for (name in listOf("v1.0", "app Strict", "app Standard")) {
-            for ((lbl, f) in listOf<Pair<String, (Row) -> Boolean>>(" late entry (any)" to { true }, " late entry (in zone)" to { it.zoneOk }, " late entry (missed zone)" to { !it.zoneOk })) {
-                val sel = rows.filter { it.pass[name] == true && f(it) }
-                val n = sel.size
-                println("EVAL $name$lbl: $n signals, win ${Fmt.fixed(if (n > 0) sel.count { it.winLate } * 100.0 / n else 0.0, 1)}%, avg ${Fmt.fixed(if (n > 0) sel.sumOf { it.rLate } / n else 0.0, 3)} R")
-            }
+        // hour-of-day: choose the worst 4-hour UTC block on the 1st half only, then check it on the 2nd half
+        for (name in listOf("app Standard", "v1.0")) {
+            val first = pick(name, false, app)
+            val worst = (0..5).minByOrNull { b -> val sel = first.filter { it.hourBlock == b }; if (sel.size < 5) 0.0 else sel.sumOf { it.r } / sel.size } ?: 0
+            for (half in listOf(false, true)) println("EVAL $name+BTC +SKIP-UTC${worst * 4}-${worst * 4 + 4}${tag(half)}: ${stat(pick(name, half) { app(it) && it.hourBlock != worst })}")
+        }
+        // exits on the same entries (compare avg R, not only win rate)
+        for (name in listOf("app Strict", "app Standard", "v1.0")) for (half in listOf(null, false, true)) {
+            val sel = pick(name, half, app)
+            println("EVAL exits $name+BTC${tag(half)}: fixed ${stat(sel)} | half-off-at-1R ${stat(sel) { it.rPartial }} | breakeven ${stat(sel) { it.rBe }} | trailing ${stat(sel) { it.rTrail }}")
         }
     }
 }
