@@ -102,6 +102,13 @@ class Ads(
             { requestError ->
                 logs.add(LogKind.ERR, "Consent check failed: ${requestError.message}")
                 afterConsent(info)
+                // If the consent service is unreachable or no message is published yet, still start
+                // ads: most users (e.g. Pakistan) need no consent form, and for EEA/UK users Google's
+                // fallback consent collection shows the message inside an ad when it is switched on.
+                if (!info.canRequestAds()) {
+                    logs.add(LogKind.INFO, "Starting ads without a consent form (consent service gave an error)")
+                    initialize()
+                }
                 onDone()
             },
         )
